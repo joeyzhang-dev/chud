@@ -1,13 +1,13 @@
 const { app, BrowserWindow, ipcMain, globalShortcut, screen, shell, dialog, nativeImage, utilityProcess, net } = require('electron');
 const path = require('path');
 const fs = require('fs');
-const os = require('os');
 const { execFile } = require('child_process');
 const { SourceManager } = require('./sources');
 const plugins = require('./plugins');
 const themes = require('./themes');
 const { measureNotches, notchFor } = require('./notch');
 const { ProjectIcons } = require('./projecticons');
+const { SoundBank } = require('./soundbank');
 
 // The window is a fixed transparent canvas docked to a screen edge: by default
 // hanging from the top, centred on the notch. The island drawn inside it grows
@@ -21,6 +21,7 @@ const CORNER_PX = 70; // keep docks this far from screen corners
 
 let win;
 let sources; // SourceManager: every enabled agent tool, merged
+let soundBank; // alert sounds (soundbank.js)
 let screens = []; // NSScreen notch measurements
 let currentDisplayId = null;
 let expanded = false; // renderer reports this; we don't hop displays while open
@@ -38,8 +39,9 @@ const DEFAULT_SETTINGS = {
   orbColor: '#7dd3fc', // tint of the working orbs and the "working" label
   peek: true,
   doneSound: true,
-  doneSoundDir: path.join(os.homedir(), 'Downloads', 'claude sfx'),
-  doneSoundVolume: 1,
+  doneSoundVolume: 0.7,
+  // Sound per event, by id (see soundbank.js); null = silent for that event.
+  sounds: { done: 'glass', attention: 'nudge' },
   // Where the island lives: null = in the notch (top centre without one), or
   // { edge: 'top'|'bottom'|'left'|'right', pos: 0..1 along that edge }.
   dock: null,
@@ -50,42 +52,17 @@ const DEFAULT_SETTINGS = {
 
 // ---------- sound ----------
 
-// Random sound from the configured folder when a thread finishes a turn or
-// starts waiting on you.
+// One sound per burst of events: "needs you" / "failed" beat "finished", and
+// several finishes at once still make one sound.
 let lastSoundAt = 0;
-function playDoneSound() {
-  if (!settings.doneSound || !settings.doneSoundDir) return;
-  if (Date.now() - lastSoundAt < 2000) return; // several finishes at once = one sound
-  const pick = pickRandomSound();
-  if (!pick) return;
+function playEventSound(events) {
+  if (!settings.doneSound || !soundBank) return;
+  if (Date.now() - lastSoundAt < 1500) return;
+  const attention = events.some((e) => e.kind === 'needs-input' || e.kind === 'failed');
+  const file = soundBank.forEvent(settings, attention ? 'attention' : 'done');
+  if (!file) return;
   lastSoundAt = Date.now();
-  execFile('afplay', ['-v', String((settings.doneSoundVolume ?? 1) * pick.vol), pick.file], () => {});
-}
-
-function pickRandomSound() {
-  try {
-    const cfg = settings.soundConfig || {};
-    const files = fs.readdirSync(settings.doneSoundDir)
-      .filter((x) => /\.(mp3|wav|m4a|aiff|ogg)$/i.test(x))
-      .filter((x) => cfg[x]?.enabled !== false);
-    if (!files.length) return null;
-    const n = files[Math.floor(Math.random() * files.length)];
-    return { file: path.join(settings.doneSoundDir, n), vol: cfg[n]?.volume ?? 1 };
-  } catch { return null; }
-}
-
-// Slider preview: replay at the new volume, killing the previous preview so
-// dragging doesn't stack overlapping sounds.
-let previewChild = null;
-function previewSound(vol) {
-  const pick = pickRandomSound();
-  if (!pick) return;
-  playPreview(pick.file, vol * pick.vol);
-}
-
-function playPreview(file, vol) {
-  if (previewChild) { try { previewChild.kill(); } catch { /* gone */ } }
-  previewChild = execFile('afplay', ['-v', String(Math.min(1, Math.max(0, vol))), file], () => { previewChild = null; });
+  soundBank.play(file, settings.doneSoundVolume ?? 0.7);
 }
 
 // ---------- placement ----------
@@ -260,6 +237,10 @@ let settingsFile;
 
 function loadSettings() {
   try { settings = { ...DEFAULT_SETTINGS, ...JSON.parse(fs.readFileSync(settingsFile, 'utf8')) }; } catch { /* first run */ }
+  settings.sounds = { ...DEFAULT_SETTINGS.sounds, ...(settings.sounds || {}) };
+  // Before the sound bank: a folder of files played at random. Gone.
+  delete settings.doneSoundDir;
+  delete settings.soundConfig;
 }
 
 function saveSettings() {
@@ -376,7 +357,7 @@ app.whenReady().then(() => {
     log: (...a) => console.log(...a),
     onState: (state) => { if (win && !win.isDestroyed()) win.webContents.send('state', state); },
     onEvents: (events) => {
-      playDoneSound();
+      playEventSound(events);
       if (settings.peek && win && !win.isDestroyed()) win.webContents.send('peek', events);
     },
   });
@@ -402,7 +383,7 @@ app.whenReady().then(() => {
     fs.watch(themesDir, () => { if (win && !win.isDestroyed()) win.webContents.send('themes-changed'); });
   } catch { /* no watching; reopen settings to see new themes */ }
   ipcMain.on('open-folder', (_e, which) => {
-    const dir = which === 'plugins' ? pluginsDir : which === 'themes' ? themesDir : null;
+    const dir = which === 'plugins' ? pluginsDir : which === 'themes' ? themesDir : which === 'sounds' ? soundBank.ensureDir() : null;
     if (dir) { fs.mkdirSync(dir, { recursive: true }); shell.openPath(dir); }
   });
   // Community gallery: an index in the repo, themes fetched on install.
@@ -430,32 +411,33 @@ app.whenReady().then(() => {
   ipcMain.on('expanded', (_e, on) => { expanded = !!on; });
   ipcMain.on('drag-start', () => dragStart());
   ipcMain.on('drag-end', () => dragEnd());
-  ipcMain.on('preview-sound', (_e, v) => {
-    const vol = Math.min(1, Math.max(0, Number(v) || 0));
-    previewSound(vol);
-  });
-  ipcMain.handle('list-sounds', () => {
-    let files = [];
-    try {
-      files = fs.readdirSync(settings.doneSoundDir).filter((x) => /\.(mp3|wav|m4a|aiff|ogg)$/i.test(x)).sort();
-    } catch { /* folder missing */ }
-    const cfg = settings.soundConfig || {};
-    return files.map((n) => ({ name: n, enabled: cfg[n]?.enabled !== false, volume: cfg[n]?.volume ?? 1 }));
-  });
-  ipcMain.on('preview-file', (_e, name, vol) => {
-    if (typeof name !== 'string' || name.includes('/') || name.includes('..')) return;
-    playPreview(path.join(settings.doneSoundDir, name), Number(vol) || 0);
-  });
-  ipcMain.handle('pick-sound-dir', async () => {
-    const r = await dialog.showOpenDialog(win, {
-      title: 'Choose sound folder',
-      defaultPath: settings.doneSoundDir || app.getPath('downloads'),
-      properties: ['openDirectory'],
+  // Sounds: built-ins plus <userData>/sounds. Previews play in the renderer
+  // (it draws the waveform too), so main only hands over bytes.
+  soundBank = new SoundBank(path.join(userData, 'sounds'));
+  ipcMain.handle('list-sounds', () => soundBank.list());
+  ipcMain.handle('sound-bytes', (_e, id) => soundBank.bytes(String(id)));
+  ipcMain.handle('import-sounds', (_e, paths) => soundBank.import(paths));
+  // A standalone picker (no parent: a sheet on this transparent panel renders
+  // off in nowhere), brought to the front since chud has no Dock icon.
+  ipcMain.handle('pick-sounds', async () => {
+    app.focus({ steal: true });
+    const r = await dialog.showOpenDialog({
+      title: 'Add sounds',
+      buttonLabel: 'Add',
+      defaultPath: app.getPath('downloads'),
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'Audio', extensions: ['wav', 'mp3', 'm4a', 'aac', 'aif', 'aiff', 'caf', 'flac', 'ogg'] }],
     });
-    if (r.canceled || !r.filePaths[0]) return settings.doneSoundDir;
-    updateSettings({ doneSoundDir: r.filePaths[0] });
-    return r.filePaths[0];
+    return r.canceled ? 0 : soundBank.import(r.filePaths);
   });
+  ipcMain.handle('trash-sound', async (_e, id) => {
+    const file = String(id).startsWith('user:') ? soundBank.resolve(String(id)) : null;
+    if (!file) return false;
+    try { await shell.trashItem(file); return true; } catch { return false; }
+  });
+  try {
+    fs.watch(soundBank.ensureDir(), () => { if (win && !win.isDestroyed()) win.webContents.send('sounds-changed'); });
+  } catch { /* reopen settings to see new sounds */ }
   ipcMain.handle('get-settings', () => settings);
   ipcMain.on('set-settings', (_e, patch) => updateSettings(patch));
   ipcMain.on('return-focus', () => returnFocus());

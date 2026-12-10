@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('hud', {
   getState: () => ipcRenderer.invoke('get-state'),
@@ -22,10 +22,12 @@ contextBridge.exposeInMainWorld('hud', {
   suspendHotkey: () => ipcRenderer.send('suspend-hotkey'),
   resumeHotkey: () => ipcRenderer.send('resume-hotkey'),
   openPort: (port) => ipcRenderer.send('open-port', port),
-  pickSoundDir: () => ipcRenderer.invoke('pick-sound-dir'),
-  previewSound: (v) => ipcRenderer.send('preview-sound', v),
   listSounds: () => ipcRenderer.invoke('list-sounds'),
-  previewFile: (n, v) => ipcRenderer.send('preview-file', n, v),
+  soundBytes: (id) => ipcRenderer.invoke('sound-bytes', id),
+  importSounds: (files) => ipcRenderer.invoke('import-sounds', [...files].map((f) => webUtils.getPathForFile(f)).filter(Boolean)),
+  pickSounds: () => ipcRenderer.invoke('pick-sounds'),
+  trashSound: (id) => ipcRenderer.invoke('trash-sound', id),
+  onSoundsChanged: (cb) => ipcRenderer.on('sounds-changed', () => cb()),
   quit: () => ipcRenderer.send('quit'),
   listThemes: () => ipcRenderer.invoke('list-themes'),
   onThemesChanged: (cb) => ipcRenderer.on('themes-changed', () => cb()),

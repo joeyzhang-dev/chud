@@ -49,6 +49,8 @@
       "preload.js",
       "notch.js",
       "projecticons.js",
+      "soundbank.js",
+      "sounds/**",
       "sources/**",
       "plugins/**",
       "themes/**",
@@ -62,6 +64,9 @@
       "!**/scratch/**",
       "!**/*.map",
       "!**/.DS_Store"
+    ],
+    "asarUnpack": [
+      "sounds/**"
     ],
     "mac": {
       "category": "public.app-category.developer-tools",
