@@ -1,0 +1,17 @@
+{
+  "name": "Aurora",
+  "author": "chud",
+  "description": "Deep indigo with northern-light status colours.",
+  "tokens": {
+    "--ink": "#0a0b1c",
+    "--fg": "#eef0ff",
+    "--fg2": "#a9addb",
+    "--fg3": "#666b9c",
+    "--line": "rgba(160,170,255,0.12)",
+    "--hover": "rgba(150,160,255,0.08)",
+    "--select": "rgba(150,160,255,0.13)",
+    "--needs": "#ffd479",
+    "--done": "#7cf0c5",
+    "--failed": "#ff9aa8"
+  }
+}

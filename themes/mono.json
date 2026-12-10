@@ -1,0 +1,12 @@
+{
+  "name": "Mono",
+  "author": "chud",
+  "description": "No colour at all. Status by shape and weight.",
+  "tokens": {
+    "--needs": "#ffffff",
+    "--done": "#d4d4d8",
+    "--failed": "#a1a1aa",
+    "--fg2": "#9b9ba1",
+    "--fg3": "#5c5c62"
+  }
+}
