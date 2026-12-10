@@ -374,3 +374,41 @@ $('peek').addEventListener('click', (ev) => {
   setMode('collapsed');
 });
 
+// ---------- hover + click-through ----------
+
+let hovering = false;
+let interactive = false;
+let hoverTimer = null;
+let leaveTimer = null;
+let recording = false; // a hotkey field is capturing keys
+
+function insideIsland(x, y) {
+  const r = island.getBoundingClientRect();
+  const m = island.classList.contains('handle') ? 16 : 9; // the idle handle is thin; be generous
+  return x >= r.left - m && x <= r.right + m && y >= r.top - m && y <= r.bottom + m;
+}
+
+function setHover(inside) {
+  if (dragging || press) return; // a press owns the pointer until it ends
+  if (inside !== interactive) {
+    interactive = inside;
+    window.hud.setInteractive(inside);
+  }
+  if (inside === hovering) return;
+  hovering = inside;
+  clearTimeout(hoverTimer);
+  clearTimeout(leaveTimer);
+  if (inside) {
+    // A peek waits a beat longer, so brushing past it doesn't unfold everything.
+    hoverTimer = setTimeout(() => { clearTimeout(peekTimer); setMode('open'); }, mode === 'peek' ? 260 : HOVER_OPEN_MS);
+  } else if (!keyboardMode && !recording) {
+    leaveTimer = setTimeout(() => collapse(), LEAVE_CLOSE_MS);
+  }
+}
+
+function collapse() {
+  keyboardMode = false;
+  setMode('collapsed');
+  if (peekQueue.length) setTimeout(nextPeek, 350);
+}
+
