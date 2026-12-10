@@ -333,3 +333,44 @@ function render() {
   layout();
 }
 
+// ---------- peek (live activity) ----------
+
+const peekQueue = [];
+let peekTimer = null;
+let peeking = null;
+
+function enqueuePeek(events) {
+  for (const e of events) {
+    const i = peekQueue.findIndex((q) => q.card.key === e.card.key);
+    if (i >= 0) peekQueue.splice(i, 1);
+    peekQueue.push(e);
+  }
+  if (mode === 'collapsed') nextPeek();
+}
+
+function nextPeek() {
+  clearTimeout(peekTimer);
+  if (mode === 'open') { peekQueue.length = 0; return; }
+  const e = peekQueue.shift();
+  if (!e) { peeking = null; if (mode === 'peek') setMode('collapsed'); return; }
+  peeking = e;
+  const c = e.card;
+  const label = e.kind === 'finished' ? 'Done' : e.kind === 'failed' ? 'Failed' : statusLabel(c);
+  const cls = e.kind === 'finished' ? 'done' : e.kind;
+  $('peek-icon').innerHTML = iconHtml(c, true);
+  $('peek-title').textContent = c.title;
+  $('peek-sub').innerHTML = `<span class="${cls}">${GLYPH[cls] || ''}</span><span class="lbl ${cls}">${label}</span>`
+    + `<span class="repo">· ${esc(c.projectLabel || 'No project')}</span>`;
+  $('peek-logo').innerHTML = logoHtml(c.provider, 'peek-logo');
+  setMode('peek');
+  peekTimer = setTimeout(() => { if (!hovering) nextPeek(); }, e.kind === 'needs-input' ? 7000 : 4200);
+}
+
+$('peek').addEventListener('click', (ev) => {
+  ev.stopPropagation();
+  if (peeking) window.hud.focusSession(peeking.card.key);
+  peekQueue.length = 0;
+  peeking = null;
+  setMode('collapsed');
+});
+
