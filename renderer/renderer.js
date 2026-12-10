@@ -517,3 +517,49 @@ $('renotch').addEventListener('click', () => { window.hud.setSettings({ dock: nu
 // Keep the island's height in step with whatever the panel shows.
 new ResizeObserver(() => { if (mode === 'open') layout(); }).observe($('body'));
 
+// ---------- keyboard (hotkey flow) ----------
+
+function cards() { return [...document.querySelectorAll('#list .card')]; }
+
+function applySel() {
+  cards().forEach((c, i) => c.classList.toggle('selected', i === sel));
+  if (sel >= 0) cards()[sel]?.scrollIntoView({ block: 'nearest' });
+}
+
+function moveSel(delta) {
+  const n = cards().length;
+  if (!n) return;
+  sel = sel < 0 ? 0 : Math.min(n - 1, Math.max(0, sel + delta));
+  applySel();
+}
+
+window.hud.onHotkeyFocus(() => {
+  keyboardMode = true;
+  clearTimeout(peekTimer);
+  setMode('open');
+  sel = 0;
+  applySel();
+});
+window.hud.onNavClear(() => { sel = -1; applySel(); });
+window.hud.onKb((a) => {
+  if (mode !== 'open') return;
+  if (a === 'settings') $('gear').click();
+  else if (a === 'refresh') $('refresh').click();
+});
+
+window.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.key === 'ArrowDown' || e.key === 'j') { e.preventDefault(); moveSel(1); }
+  else if (e.key === 'ArrowUp' || e.key === 'k') { e.preventDefault(); moveSel(-1); }
+  else if (e.key === 'Enter' && sel >= 0) {
+    e.preventDefault();
+    const k = cards()[sel]?.dataset.key;
+    if (k) window.hud.focusSession(k);
+    collapse();
+  } else if (e.key === 'Escape') {
+    e.preventDefault();
+    collapse();
+    window.hud.returnFocus();
+  }
+});
+
