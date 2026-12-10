@@ -174,21 +174,34 @@
   /* open-state bar */
   .brand { font-weight: 700; font-size: 12px; letter-spacing: .2px; }
   .sub { color: var(--fg2); font-size: 11px; font-variant-numeric: tabular-nums; }
+  /* header icons: lucide line icons in round, quiet hit targets */
   .icon-btn {
-    width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center;
-    color: var(--fg2); font-size: 12.5px; cursor: pointer;
+    position: relative; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+    color: var(--fg2); cursor: pointer;
+    transition: background .2s var(--ease), color .2s var(--ease), transform .2s var(--ease);
   }
-  .icon-btn:hover, .icon-btn.active { background: var(--hover); color: var(--fg); }
-  .icon-btn.spin { animation: spin .6s linear; color: var(--working); }
+  .icon-btn .ic { width: 15px; height: 15px; grid-area: 1 / 1; display: block; }
+  .icon-btn:hover { background: rgba(255,255,255,.08); color: var(--fg); }
+  .icon-btn:active { transform: scale(.9); }
+  .icon-btn.active { background: rgba(255,255,255,.1); color: var(--fg); }
+  /* refresh: one eased turn per click */
+  #refresh.spin .ic { animation: turn .7s cubic-bezier(.45, 0, .2, 1); }
+  @keyframes turn { to { transform: rotate(360deg); } }
+  #refresh.spin { color: var(--working); }
+  /* settings ↔ close: the two marks crossfade with a quarter turn */
+  #gear .ic { transition: opacity .22s var(--ease), transform .4s var(--spring); }
+  #gear .ic-b { opacity: 0; transform: rotate(-90deg) scale(.6); }
+  #gear.active .ic-a { opacity: 0; transform: rotate(90deg) scale(.6); }
+  #gear.active .ic-b { opacity: 1; transform: none; }
 
   /* ---------- peek (live activity) ---------- */
   .peek-body {
     display: none; align-items: center; gap: 11px;
-    padding: 6px 16px 0 14px; height: 58px; cursor: pointer;
+    padding: 4px 18px 2px 16px; height: 58px; cursor: pointer;
     opacity: 0; transform: translateY(var(--enter-y)) scale(.97); filter: blur(5px);
     transition: opacity .14s var(--ease), transform .2s var(--ease), filter .14s var(--ease);
   }
-  #island[data-edge=bottom] .peek-body { padding: 0 16px 6px 14px; }
+  #island[data-edge=bottom] .peek-body { padding: 2px 18px 4px 16px; }
   #island.show-peek .peek-body { display: flex; }
   #island.peek .peek-body {
     opacity: 1; transform: none; filter: none;
