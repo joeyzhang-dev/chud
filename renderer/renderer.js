@@ -310,7 +310,34 @@ function pillHtml(s) {
 //   [icon] owner/repo                     ◌ Working 3m
 //   Thread title
 //   note · ⎇ branch · model        :3000  [agent]
+// List: one dense line per thread.
+//   [icon] Thread title ……………… ◌ Working 3m [agent]
+function lineHtml(s, i) {
+  return `
+    <div class="card line${isCurrent(s) ? '' : ' settled'}" style="--i:${Math.min(i, 12)}" data-key="${esc(s.key)}" title="${esc(s.projectLabel || 'No project')} · open in T3 Code">
+      ${iconHtml(s)}<span class="title">${esc(s.title)}</span>${pillHtml(s)}${logoHtml(s.provider, 'sm' + (s.status === 'working' ? ' spinning' : ''))}
+    </div>`;
+}
+
+// Grid: two-up tiles.
+//   [icon]          [agent]
+//   Thread title over
+//   two lines
+//   ◌ Working 3m
+//   owner/repo
+function tileHtml(s, i) {
+  return `
+    <div class="card tile${isCurrent(s) ? '' : ' settled'}" style="--i:${Math.min(i, 12)}" data-key="${esc(s.key)}" title="Open in T3 Code">
+      <div class="t1">${iconHtml(s, true)}<span class="gap"></span>${logoHtml(s.provider, 'sm' + (s.status === 'working' ? ' spinning' : ''))}</div>
+      <div class="title">${esc(s.title)}</div>
+      <div class="t3">${pillHtml(s)}</div>
+      <div class="repo">${esc(s.projectLabel || 'No project')}</div>
+    </div>`;
+}
+
 function cardHtml(s, i = 0) {
+  if (rowStyle === 'list') return lineHtml(s, i);
+  if (rowStyle === 'grid') return tileHtml(s, i);
   const meta = [];
   if (s.note) meta.push(`<span class="ell note">${esc(s.note)}</span>`);
   if (s.branch) meta.push(`<span class="ell">⎇ ${esc(s.branch)}</span>`);
