@@ -703,3 +703,12 @@ function setupRecorder(inputId, settingsKey) {
 setupRecorder('hotkey', 'hotkey');
 setupRecorder('toggle-hotkey', 'toggleHotkey');
 
+// ---------- wiring ----------
+
+window.hud.onGeometry(applyGeometry);
+window.hud.onSettings(applySettingsUI);
+window.hud.getSettings().then(applySettingsUI);
+window.hud.onPeek(enqueuePeek);
+window.hud.onState((s) => { state = s; render(); });
+window.hud.getState().then((s) => { state = s; render(); });
+setInterval(() => { if (mode === 'open') renderList(); }, 15000); // relative times
