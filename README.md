@@ -1,102 +1,50 @@
 <p align="center">
-  <img src="assets/banner.png" alt="chud: your coding agents, in the notch" width="100%">
+  <img src="assets/logo.png" alt="chud" width="300">
+</p>
+
+<p align="center">your coding agents, live in the notch.</p>
+
+<p align="center">
+  <a href="https://github.com/joeyzhang-dev/chud/releases">download</a> ·
+  <a href="docs/plugins.md">plugins</a> ·
+  <a href="docs/themes.md">themes</a> ·
+  <a href="CONTRIBUTING.md">contribute</a>
 </p>
 
 <p align="center">
-  <b>Every AI coding agent you run, live in your MacBook's notch.</b><br>
-  Who's working. Who needs you. Who just finished. Without switching windows.
+  <img src="assets/hero.gif" alt="chud in the notch" width="100%">
 </p>
-
 <p align="center">
-  <a href="https://github.com/joeyzhang-dev/chud/releases"><b>Download</b></a> ·
-  <a href="#install">Install</a> ·
-  <a href="docs/themes.md">Themes</a> ·
-  <a href="docs/plugins.md">Plugins</a> ·
-  <a href="CONTRIBUTING.md">Contribute</a>
+  <img src="assets/styles.gif" alt="styles and layouts" width="49%">
+  <img src="assets/settings.gif" alt="orbs, colors, themes" width="49%">
 </p>
 
-<p align="center">
-  <img src="assets/hero.gif" alt="chud in the notch: agents working, one finishes, the list unfolds" width="760">
-</p>
+## what
 
-## Why
+see every agent at a glance: who's working, who needs you, who's done. click a thread to jump in.
 
-You have five agents running in three apps. chud puts all of them in one place you're already looking at: the notch.
+## works with
 
-- **⚡ Live.** Thinking orbs while agents work. A card drops out of the notch the moment one finishes or needs you.
-- **🎯 One click.** Click a thread and you're in it. Click a port chip and you're on its dev server.
-- **🧲 Anywhere.** Lives in the notch, or drag it to any screen edge.
-- **🔒 Local.** Reads your agents' local files. Nothing leaves your Mac.
+t3 code · claude code · codex · copilot cli · gemini cli · [anything else](docs/plugins.md)
 
-## Works with
+## install
 
-| Tool | What you get |
-|---|---|
-| **T3 Code** | Live, including questions, approvals and subagents |
-| **Claude Code** | Terminal and desktop sessions |
-| **Codex CLI** | Codex CLI sessions |
-| **GitHub Copilot CLI** | Copilot CLI sessions |
-| **Gemini CLI** | Gemini CLI sessions |
-| **Anything else** | [Write a plugin](docs/plugins.md). It takes about 50 lines. |
-
-Turn each one on or off in **Settings → Sources**. Sessions show up once, even when one tool runs another.
-
-## Make it yours
-
-<p align="center">
-  <img src="assets/styles.gif" alt="Resting styles and list layouts" width="760">
-</p>
-
-Three resting styles: **Compact**, **Cozy** and **Comfortable**. Three list layouts: **Detailed**, **List** and **Grid**.
-
-<p align="center">
-  <img src="assets/settings.gif" alt="Settings: thinking orbs, colours, themes" width="760">
-</p>
-
-Nine thinking orbs, any colour you like (RGB mode included), and themes. Five themes are built in, and more come from the [community gallery](community/index.json).
-
-## Install
-
-**Download** the latest `.dmg` from [Releases](https://github.com/joeyzhang-dev/chud/releases), drag it to Applications, and open it.
-
-> Not signed yet. If macOS blocks it, right-click chud → **Open**, or run:
-> `xattr -dr com.apple.quarantine /Applications/chud.app`
-
-**From source**
+grab the dmg from [releases](https://github.com/joeyzhang-dev/chud/releases), or:
 
 ```sh
 git clone https://github.com/joeyzhang-dev/chud && cd chud
-npm install && npm start
+npm i && npm start
 ```
 
-You need macOS 13 or later. A notch makes it look best, but any screen works.
+macos 13+. unsigned for now, so right click → open the first time.
 
-## Use it
+## controls
 
-| Do | To |
-|---|---|
-| **Hover** | Unfold your threads |
-| **Click** | Jump into a thread |
-| **Drag** | Dock it to any edge. Drop it near the top to snap it back into the notch |
-| **⌃⇧Space** | Open from anywhere (↑ ↓ ↩ esc) |
-| **⌃⇧H** | Hide or show |
+`hover` open · `click` jump in · `drag` dock to any edge · `⌃⇧space` summon · `⌃⇧h` hide
 
-## Build on it
+## make it yours
 
-chud is plain JavaScript with no bundler. Read it in an afternoon.
+3 resting styles, 3 layouts, 9 orbs, any color, rgb mode, themes.
+build your own [source](docs/sources.md), [plugin](docs/plugins.md) or [theme](docs/themes.md).
 
-| Add | Guide |
-|---|---|
-| Support for a tool | [docs/sources.md](docs/sources.md) |
-| A plugin | [docs/plugins.md](docs/plugins.md) · [example](examples/hello-plugin) |
-| A theme | [docs/themes.md](docs/themes.md) |
-
-PRs welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
-
-## Credits
-
-- Orbs: [thinking-orbs](https://github.com/Jakubantalik/Libraries.dev) by Jakub Antalik (MIT)
-- Agent marks: from [T3 Code](https://github.com/pingdotgg/t3code) (MIT). The marks belong to Anthropic and OpenAI.
-- Icons: [Lucide](https://lucide.dev) (ISC)
-
-<p align="center"><sub>MIT © the chud contributors</sub></p>
+<p align="center"><sub>mit · orbs by <a href="https://github.com/Jakubantalik/Libraries.dev">thinking-orbs</a> · marks via <a href="https://github.com/pingdotgg/t3code">t3 code</a> · icons by <a href="https://lucide.dev">lucide</a></sub></p>
