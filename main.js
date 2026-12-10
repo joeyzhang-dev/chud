@@ -281,3 +281,143 @@ function updateSettings(patch) {
   applySettings();
 }
 
+// ---------- window ----------
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: CANVAS_W,
+    height: CANVAS_H,
+    show: false,
+    frame: false,
+    transparent: true,
+    hasShadow: false,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    acceptFirstMouse: true, // the first click on the island acts, it doesn't just focus
+    type: 'panel', // NSPanel: floats over full-screen apps
+    roundedCorners: false,
+    enableLargerThanScreen: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+    },
+  });
+  // Above the menu bar, which is where the notch lives.
+  win.setAlwaysOnTop(true, 'screen-saver');
+  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  win.setIgnoreMouseEvents(true, { forward: true });
+
+  win.webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown' || !input.meta || input.alt || input.control) return;
+    const k = String(input.key).toLowerCase();
+    if (k === 's') { event.preventDefault(); win.webContents.send('kb', 'settings'); }
+    else if (k === 'r') { event.preventDefault(); win.webContents.send('kb', 'refresh'); }
+  });
+  win.on('blur', () => win.webContents.send('blur'));
+  win.webContents.on('did-finish-load', async () => {
+    applySettings();
+    await remeasure();
+    win.showInactive();
+  });
+  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+}
+
+app.whenReady().then(() => {
+  if (app.dock) app.dock.hide(); // lives in the notch, not the Dock
+  settingsFile = path.join(app.getPath('userData'), 'hud-settings.json');
+  loadSettings();
+  createWindow();
+  setInterval(followDisplayTick, 250);
+  screen.on('display-added', remeasure);
+  screen.on('display-removed', remeasure);
+  screen.on('display-metrics-changed', remeasure);
+
+  // Raster icons go through nativeImage: big PNGs shrink to 64px and .icns decodes.
+  const icons = new ProjectIcons({
+    rasterize: (file) => {
+      const img = nativeImage.createFromPath(file);
+      if (img.isEmpty()) return null;
+      const { width } = img.getSize();
+      return (width > 64 ? img.resize({ width: 64, quality: 'best' }) : img).toDataURL();
+    },
+  });
+  source = new T3Source({
+    userDataDir: app.getPath('userData'),
+    icons,
+    onState: (state) => { if (win && !win.isDestroyed()) win.webContents.send('state', state); },
+    onTurnEnded: (events) => {
+      playDoneSound();
+      if (settings.peek && win && !win.isDestroyed()) win.webContents.send('peek', events);
+    },
+  });
+  source.start();
+
+  ipcMain.handle('get-state', () => source.getState());
+  // Click a thread: open it in the T3 Code desktop app.
+  ipcMain.handle('focus-session', (_e, key) => {
+    const link = source.threadLink(String(key));
+    if (!link) return 'unknown thread';
+    shell.openExternal(link);
+    return 'opened';
+  });
+  ipcMain.handle('refresh', () => source.refresh());
+  // The renderer knows where the island is; outside it, clicks pass through.
+  ipcMain.on('interactive', (_e, on) => {
+    if (win && !win.isDestroyed()) win.setIgnoreMouseEvents(!on, { forward: true });
+  });
+  ipcMain.on('expanded', (_e, on) => { expanded = !!on; });
+  ipcMain.on('drag-start', () => dragStart());
+  ipcMain.on('drag-end', () => dragEnd());
+  ipcMain.on('preview-sound', (_e, v) => {
+    const vol = Math.min(1, Math.max(0, Number(v) || 0));
+    previewSound(vol);
+  });
+  ipcMain.handle('list-sounds', () => {
+    let files = [];
+    try {
+      files = fs.readdirSync(settings.doneSoundDir).filter((x) => /\.(mp3|wav|m4a|aiff|ogg)$/i.test(x)).sort();
+    } catch { /* folder missing */ }
+    const cfg = settings.soundConfig || {};
+    return files.map((n) => ({ name: n, enabled: cfg[n]?.enabled !== false, volume: cfg[n]?.volume ?? 1 }));
+  });
+  ipcMain.on('preview-file', (_e, name, vol) => {
+    if (typeof name !== 'string' || name.includes('/') || name.includes('..')) return;
+    playPreview(path.join(settings.doneSoundDir, name), Number(vol) || 0);
+  });
+  ipcMain.handle('pick-sound-dir', async () => {
+    const r = await dialog.showOpenDialog(win, {
+      title: 'Choose sound folder',
+      defaultPath: settings.doneSoundDir || app.getPath('downloads'),
+      properties: ['openDirectory'],
+    });
+    if (r.canceled || !r.filePaths[0]) return settings.doneSoundDir;
+    updateSettings({ doneSoundDir: r.filePaths[0] });
+    return r.filePaths[0];
+  });
+  ipcMain.handle('get-settings', () => settings);
+  ipcMain.on('set-settings', (_e, patch) => updateSettings(patch));
+  ipcMain.on('return-focus', () => returnFocus());
+  ipcMain.on('suspend-hotkey', () => globalShortcut.unregisterAll());
+  ipcMain.on('resume-hotkey', () => registerHotkeys());
+  ipcMain.on('quit', () => app.quit());
+  ipcMain.on('open-port', (_e, port) => {
+    const n = Number(port);
+    if (Number.isInteger(n) && n > 0 && n < 65536) shell.openExternal(`http://localhost:${n}`);
+  });
+
+  const r = registerHotkeys();
+  if (!r.okFocus || !r.okToggle) {
+    const bad = !r.okFocus ? settings.hotkey : settings.toggleHotkey;
+    settings.hotkeyError = `Could not register "${bad}" (in use by another app?)`;
+  }
+});
+
+app.on('will-quit', () => globalShortcut.unregisterAll());
+
+app.on('window-all-closed', () => {
+  app.quit();
+});
