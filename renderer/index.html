@@ -22,6 +22,15 @@
     --ease: cubic-bezier(.25, .9, .3, 1);
     --notch-w: 185px;
     --bar-h: 32px;
+    --head-h: 44px;  /* open/peek header; equals --bar-h when docked in the notch */
+    /* One spacing system so everything nests inside the open island's corners:
+       outer radius R, panel padding P, row padding X; content sits at P + X
+       from every edge and inner corners are R - P (concentric). */
+    --R: 24px;
+    --P: 8px;
+    --X: 12px;
+    --inset: calc(var(--P) + var(--X));
+    --r-inner: calc(var(--R) - var(--P));
   }
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body { height: 100%; background: transparent; overflow: hidden; }
@@ -77,6 +86,7 @@
      top row: [left wing][camera][right wing] */
   .bar { position: absolute; left: 0; right: 0; top: 0; height: var(--bar-h); display: flex; align-items: center; }
   #island[data-edge=bottom] .bar { top: auto; bottom: 0; }
+  #island.open .bar, #island.peek .bar { height: var(--head-h); }
   .bar .camera { flex: 0 0 var(--cam-w, 0px); }
   /* side docks, collapsed: a vertical tab with the wings stacked */
   #island.tab .bar { height: auto; bottom: 0; flex-direction: column; }
@@ -96,10 +106,12 @@
     transition: opacity .2s var(--ease), transform .35s var(--ease), filter .2s var(--ease);
   }
   .wing > .open-only {
-    position: absolute; inset: 0; padding: 0 13px; gap: 7px;
+    position: absolute; inset: 0; padding: 0 var(--inset); gap: 7px;
     opacity: 0; pointer-events: none; transform: scale(.94); filter: blur(3px);
   }
-  .wing.r > .open-only { justify-content: flex-end; gap: 2px; }
+  /* icon buttons are 24px boxes around ~12px glyphs: pull them out by the
+     difference so the glyphs, not the boxes, sit on the inset line */
+  .wing.r > .open-only { justify-content: flex-end; gap: 4px; padding-right: calc(var(--inset) - 7px); }
   #island.open .wing > .open-only { opacity: 1; pointer-events: auto; transform: none; filter: none; transition-delay: .07s; }
   #island.open .wing > .closed-only { opacity: 0; transform: scale(.85); filter: blur(3px); }
 
@@ -191,11 +203,11 @@
 
   /* ---------- open panel ---------- */
   .panel {
-    display: none; padding: 0 7px 9px;
+    display: none; padding: 0 var(--P) var(--P);
     opacity: 0; transform: translateY(var(--enter-y)); filter: blur(5px);
     transition: opacity .12s var(--ease), transform .18s var(--ease), filter .12s var(--ease);
   }
-  #island[data-edge=bottom] .panel { padding: 9px 7px 0; }
+  #island[data-edge=bottom] .panel { padding: var(--P) var(--P) 0; }
   #island.show-panel .panel { display: block; }
   #island.open .panel {
     opacity: 1; transform: none; filter: none;
@@ -209,7 +221,7 @@
 
   /* a thread, laid out like a T3 sidebar row */
   .card {
-    padding: 8px 11px 9px; border-radius: 13px; cursor: pointer;
+    padding: 10px var(--X) 11px; border-radius: var(--r-inner); cursor: pointer;
     transition: background .18s var(--ease), transform .18s var(--ease);
   }
   .card:hover { background: var(--hover); }
@@ -220,7 +232,7 @@
   .pill { display: flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 550; flex-shrink: 0; }
   .pill.idle { font-weight: 450; font-variant-numeric: tabular-nums; }
   .card .title {
-    font-weight: 560; font-size: 13.5px; margin: 3px 0 3px; color: var(--fg);
+    font-weight: 560; font-size: 13.5px; margin: 4px 0 3px; color: var(--fg);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .card .r3 { color: var(--fg3); font-size: 11px; }
@@ -245,7 +257,7 @@
   .toggle .chev { font-size: 9px; }
   .empty { color: var(--fg3); text-align: center; padding: 18px 10px 12px; line-height: 1.6; font-size: 11.5px; }
   #conn {
-    margin: 0 4px 6px; padding: 6px 10px; border-radius: 10px; font-size: 11px;
+    margin: 0 0 6px; padding: 8px var(--X); border-radius: var(--r-inner); font-size: 11px;
     color: var(--needs); background: rgba(252,211,77,.08);
   }
   #conn.bad { color: var(--failed); background: rgba(252,165,165,.08); }

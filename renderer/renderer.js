@@ -165,14 +165,33 @@ function settled() {
   if (mode !== 'open') island.classList.remove('show-panel');
 }
 
+// The open/peek header: beside the camera it must match the notch; anywhere
+// else it gets room to breathe so the title sits on the same inset as the rows.
+const HEAD_H = 44;
+const headH = () => (geom.notch ? geom.barH : HEAD_H);
+
 const hasWings = () => !!($('wing-l').innerHTML || $('wing-r').innerHTML);
 const vertical = () => geom.edge === 'left' || geom.edge === 'right';
+
+// Resting styles. Compact is just the wings; Cozy adds the thread that matters
+// most right now; Comfortable keeps the top three in view.
+const STYLES = {
+  cozy: { rows: 1, w: { notch: 380, edge: 350, side: 270 } },
+  comfortable: { rows: 3, w: { notch: 420, edge: 390, side: 300 } },
+};
+let restCount = 0;
+
+function restWidth() {
+  const st = STYLES[density];
+  return geom.notch ? st.w.notch : vertical() ? st.w.side : st.w.edge;
+}
 
 function targetShape() {
   const { barH } = geom;
   const camW = geom.notch ? geom.notch.width : 0;
-  if (mode === 'open') return { w: OPEN_W, h: barH + $('body').offsetHeight, r: 24 };
-  if (mode === 'peek') return { w: Math.max(PEEK_W, camW + 160), h: barH + PEEK_H, r: 22 };
+  if (mode === 'open') return { w: OPEN_W, h: headH() + $('body').offsetHeight, r: 24 };
+  if (mode === 'peek') return { w: Math.max(PEEK_W, camW + 160), h: headH() + PEEK_H, r: 22 };
+  if (restCount) return { w: restWidth(), h: barH + $('rest').offsetHeight, r: 18 };
   if (vertical()) return hasWings() ? { w: TAB_W, h: TAB_H, r: 14 } : { w: 6, h: 54, r: 3 };
   if (geom.notch) return { w: camW + (hasWings() ? WING_W * 2 : 0), h: barH, r: 10 };
   return hasWings() ? { w: WING_W * 2 + 6, h: barH, r: 13 } : { w: 62, h: 6, r: 3 };
