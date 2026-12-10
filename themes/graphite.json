@@ -1,0 +1,14 @@
+{
+  "name": "Graphite",
+  "author": "chud",
+  "description": "Soft charcoal glass with quieter text.",
+  "tokens": {
+    "--ink": "#1b1b1e",
+    "--fg": "#f2f2f5",
+    "--fg2": "#a6a6ad",
+    "--fg3": "#6d6d74",
+    "--line": "rgba(255,255,255,0.09)",
+    "--hover": "rgba(255,255,255,0.07)",
+    "--select": "rgba(255,255,255,0.11)"
+  }
+}

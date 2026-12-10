@@ -1,16 +1,57 @@
-const { app, BrowserWindow, ipcMain, globalShortcut, screen, shell, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, globalShortcut, screen, shell, dialog, nativeImage, utilityProcess, net } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
 const { execFile } = require('child_process');
-const { Collector } = require('./collector');
+const { SourceManager } = require('./sources');
+const plugins = require('./plugins');
+const themes = require('./themes');
+const { measureNotches, notchFor } = require('./notch');
+const { ProjectIcons } = require('./projecticons');
+
+// The window is a fixed transparent canvas docked to a screen edge: by default
+// hanging from the top, centred on the notch. The island drawn inside it grows
+// and shrinks; everything outside the island lets clicks through.
+// The community gallery (themes now; plugins listed with their repos).
+const GALLERY_URL = 'https://raw.githubusercontent.com/joeyzhang-dev/chud/main/community/index.json';
+const CANVAS_W = 560;
+const CANVAS_H = 540;
+const NOTCH_SNAP_PX = 150; // drop within this of the notch and it snaps back in
+const CORNER_PX = 70; // keep docks this far from screen corners
 
 let win;
-let collector;
+let sources; // SourceManager: every enabled agent tool, merged
+let screens = []; // NSScreen notch measurements
+let currentDisplayId = null;
+let expanded = false; // renderer reports this; we don't hop displays while open
+let dragTimer = null; // following the cursor while the island is dragged
+let dragDock = null;
+let lastPlacement = '';
 
-const DEFAULT_SETTINGS = { focusedOpacity: 1, unfocusedOpacity: 0.85, compact: false, hotkey: 'Control+Shift+Space', toggleHotkey: 'Control+Shift+H', followDisplay: true, doneSound: true, doneSoundDir: '/Users/joey/Downloads/claude sfx', doneSoundVolume: 1, mirrorOnClick: true, mirrorOpacity: 1 };
+const DEFAULT_SETTINGS = {
+  hotkey: 'Control+Shift+Space',
+  toggleHotkey: 'Control+Shift+H',
+  followDisplay: true,
+  density: 'compact', // compact | cozy | comfortable
+  rowStyle: 'detailed', // detailed | list | grid
+  orb: 'solving', // thinking-orbs state that means "working"
+  orbColor: '#7dd3fc', // tint of the working orbs and the "working" label
+  peek: true,
+  doneSound: true,
+  doneSoundDir: path.join(os.homedir(), 'Downloads', 'claude sfx'),
+  doneSoundVolume: 1,
+  // Where the island lives: null = in the notch (top centre without one), or
+  // { edge: 'top'|'bottom'|'left'|'right', pos: 0..1 along that edge }.
+  dock: null,
+  // Which agent tools to watch (missing = on). Plugins appear here by id too.
+  sources: {},
+  theme: 'midnight',
+};
 
-// Random sound from the configured folder when any session finishes a turn.
-// Lives here (not in per-agent hooks) so Copilot sessions get it too.
+// ---------- sound ----------
+
+// Random sound from the configured folder when a thread finishes a turn or
+// starts waiting on you.
 let lastSoundAt = 0;
 function playDoneSound() {
   if (!settings.doneSound || !settings.doneSoundDir) return;
@@ -47,28 +88,119 @@ function playPreview(file, vol) {
   previewChild = execFile('afplay', ['-v', String(Math.min(1, Math.max(0, vol))), file], () => { previewChild = null; });
 }
 
-// Hop to whichever display the cursor is on, keeping the window's relative
-// position. Skipped while the HUD is focused so it never fights the user.
-function followDisplayTick() {
-  if (!settings.followDisplay) return;
-  if (!win || win.isDestroyed() || win.isFocused()) return;
-  const cursor = screen.getCursorScreenPoint();
-  const target = screen.getDisplayNearestPoint(cursor);
-  const current = screen.getDisplayMatching(win.getBounds());
-  if (!target || !current || target.id === current.id) return;
-  const b = win.getBounds();
-  const cw = current.workArea;
-  const tw = target.workArea;
-  const clamp01 = (v) => Math.min(1, Math.max(0, v));
-  const fx = clamp01((b.x - cw.x) / Math.max(1, cw.width - b.width));
-  const fy = clamp01((b.y - cw.y) / Math.max(1, cw.height - b.height));
-  win.setBounds({
-    x: Math.round(tw.x + fx * Math.max(0, tw.width - b.width)),
-    y: Math.round(tw.y + fy * Math.max(0, tw.height - b.height)),
-    width: b.width,
-    height: b.height,
+// ---------- placement ----------
+
+function targetDisplay() {
+  if (settings.followDisplay) return screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+  return screen.getPrimaryDisplay();
+}
+
+// Dock the canvas to `dock` on `display` and tell the renderer where the
+// island's anchor is inside it. Top docks hang from the very top (over the
+// menu bar, where the notch is); the others sit inside the work area so the
+// Dock and menu bar stay clear.
+function placeOn(display, dock = settings.dock) {
+  if (!win || win.isDestroyed() || !display) return;
+  const b = display.bounds;
+  const wa = display.workArea;
+  const notch = notchFor(display, screens);
+  const edge = dock?.edge || 'top';
+  const inNotch = edge === 'top' && (!dock || dock.notch || typeof dock.pos !== 'number');
+  let ax;
+  let ay;
+  if (edge === 'top') {
+    ay = b.y;
+    if (inNotch) ax = notch ? b.x + notch.x + notch.width / 2 : b.x + b.width / 2;
+    else ax = b.x + dock.pos * b.width;
+  } else if (edge === 'bottom') {
+    ax = wa.x + dock.pos * wa.width;
+    ay = wa.y + wa.height;
+  } else {
+    ax = edge === 'left' ? wa.x : wa.x + wa.width;
+    ay = wa.y + dock.pos * wa.height;
+  }
+  let x = edge === 'left' ? ax : edge === 'right' ? ax - CANVAS_W : ax - CANVAS_W / 2;
+  let y = edge === 'top' ? ay : edge === 'bottom' ? ay - CANVAS_H : ay - CANVAS_H / 2;
+  x = Math.round(Math.min(Math.max(x, b.x), b.x + b.width - CANVAS_W));
+  y = Math.round(Math.min(Math.max(y, b.y), b.y + b.height - CANVAS_H));
+  const key = `${display.id}:${edge}`;
+  const jump = key !== lastPlacement; // new edge or screen: no slide from the old spot
+  lastPlacement = key;
+  win.setBounds({ x, y, width: CANVAS_W, height: CANVAS_H });
+  currentDisplayId = display.id;
+  const useNotch = inNotch && notch;
+  win.webContents.send('geometry', {
+    edge,
+    jump,
+    anchorX: ax - x,
+    anchorY: ay - y,
+    canvasW: CANVAS_W,
+    canvasH: CANVAS_H,
+    notch: useNotch ? { width: notch.width, height: notch.height } : null,
+    barHeight: useNotch ? notch.height : 32,
   });
 }
+
+function followDisplayTick() {
+  if (!settings.followDisplay || expanded || dragTimer || !win || win.isDestroyed()) return;
+  const d = targetDisplay();
+  if (d && d.id !== currentDisplayId) placeOn(d);
+}
+
+async function remeasure() {
+  screens = await measureNotches();
+  placeOn(targetDisplay());
+}
+
+// ---------- drag to dock ----------
+
+// The edge nearest the cursor, and how far along it. Near the notch (or the
+// top centre of a screen without one) the dock snaps back into the notch.
+function dockAtCursor() {
+  const pt = screen.getCursorScreenPoint();
+  const d = screen.getDisplayNearestPoint(pt);
+  const b = d.bounds;
+  const dist = { top: pt.y - b.y, bottom: b.y + b.height - pt.y, left: pt.x - b.x, right: b.x + b.width - pt.x };
+  const edge = Object.keys(dist).reduce((a, k) => (dist[k] < dist[a] ? k : a), 'top');
+  if (edge === 'top') {
+    const notch = notchFor(d, screens);
+    const cx = notch ? b.x + notch.x + notch.width / 2 : b.x + b.width / 2;
+    if (Math.abs(pt.x - cx) < NOTCH_SNAP_PX) return { display: d, dock: { edge: 'top', notch: true } };
+  }
+  const area = edge === 'top' ? b : d.workArea;
+  const horizontal = edge === 'top' || edge === 'bottom';
+  const len = horizontal ? area.width : area.height;
+  const raw = horizontal ? (pt.x - area.x) / len : (pt.y - area.y) / len;
+  const m = CORNER_PX / len;
+  const pos = Math.round(Math.min(Math.max(raw, m), 1 - m) * 1000) / 1000;
+  return { display: d, dock: { edge, pos } };
+}
+
+function dragStart() {
+  if (dragTimer) return;
+  let last = '';
+  dragTimer = setInterval(() => {
+    const { display, dock } = dockAtCursor();
+    const k = `${display.id}:${JSON.stringify(dock)}`;
+    if (k === last) return;
+    last = k;
+    dragDock = { display, dock };
+    placeOn(display, dock);
+  }, 8);
+}
+
+function dragEnd() {
+  if (!dragTimer) return;
+  clearInterval(dragTimer);
+  dragTimer = null;
+  if (!dragDock) return;
+  const { dock } = dragDock;
+  dragDock = null;
+  updateSettings({ dock: dock.notch ? null : dock });
+}
+
+// ---------- focus + hotkeys ----------
+
 let prevAppBundle = null;
 
 function frontmostBundle() {
@@ -79,12 +211,13 @@ function frontmostBundle() {
   });
 }
 
+// Focus hotkey: open the island and take the keyboard for ↑↓ / Enter / Esc.
 async function onHotkey() {
   if (!win || win.isDestroyed()) return;
   if (win.isFocused()) { returnFocus(); return; }
   prevAppBundle = await frontmostBundle();
+  if (!win.isVisible()) win.showInactive();
   app.focus({ steal: true });
-  win.show();
   win.focus();
   win.webContents.send('hotkey-focus');
 }
@@ -93,11 +226,10 @@ function returnFocus() {
   if (prevAppBundle && prevAppBundle !== 'com.github.Electron') {
     execFile('open', ['-b', prevAppBundle], () => {});
   }
+  prevAppBundle = null;
   if (win && !win.isDestroyed()) win.webContents.send('nav-clear');
 }
 
-// Hide/show without stealing focus, so peeking at what's underneath
-// doesn't interrupt whatever the user is typing elsewhere.
 function onToggleHotkey() {
   if (!win || win.isDestroyed()) return;
   if (win.isVisible()) win.hide();
@@ -120,6 +252,9 @@ function registerHotkeys() {
     okToggle: tryRegister(settings.toggleHotkey, onToggleHotkey),
   };
 }
+
+// ---------- settings ----------
+
 let settings = { ...DEFAULT_SETTINGS };
 let settingsFile;
 
@@ -132,9 +267,7 @@ function saveSettings() {
 }
 
 function applySettings() {
-  try { require('./mirror-main').setMirrorOpacity(settings.mirrorOpacity ?? 1); } catch { /* module absent */ }
   if (!win || win.isDestroyed()) return;
-  win.setOpacity(win.isFocused() ? settings.focusedOpacity : settings.unfocusedOpacity);
   win.webContents.send('settings', settings);
 }
 
@@ -154,94 +287,149 @@ function updateSettings(patch) {
     }
     if (!r.okFocus || !r.okToggle) registerHotkeys();
   }
+  if ('followDisplay' in patch || 'dock' in patch) placeOn(targetDisplay());
+  if ('sources' in patch && sources) sources.applySettings(settings);
   saveSettings();
   applySettings();
 }
 
+// ---------- window ----------
+
 function createWindow() {
-  // Start at the top-right of whichever display the cursor is on — restarts
-  // (frequent while iterating on the HUD) kept dropping it in screen center.
-  const wa = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
   win = new BrowserWindow({
-    x: wa.x + wa.width - 360 - 12,
-    y: wa.y + 12,
-    width: 360,
-    height: 540,
-    minWidth: 280,
-    minHeight: 200,
+    width: CANVAS_W,
+    height: CANVAS_H,
+    show: false,
     frame: false,
     transparent: true,
-    hasShadow: true,
-    resizable: true,
+    hasShadow: false,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
     alwaysOnTop: true,
+    acceptFirstMouse: true, // the first click on the island acts, it doesn't just focus
+    type: 'panel', // NSPanel: floats over full-screen apps
+    roundedCorners: false,
+    enableLargerThanScreen: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
     },
   });
-  win.setAlwaysOnTop(true, 'floating');
+  // Above the menu bar, which is where the notch lives.
+  win.setAlwaysOnTop(true, 'screen-saver');
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-  win.on('focus', () => win.setOpacity(settings.focusedOpacity));
-  win.on('blur', () => win.setOpacity(settings.unfocusedOpacity));
-  // In-window keybinds. before-input-event beats the default menu's
-  // accelerators (Cmd+R would otherwise reload the page).
+  win.setIgnoreMouseEvents(true, { forward: true });
+
   win.webContents.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown' || !input.meta || input.alt || input.control) return;
     const k = String(input.key).toLowerCase();
     if (k === 's') { event.preventDefault(); win.webContents.send('kb', 'settings'); }
     else if (k === 'r') { event.preventDefault(); win.webContents.send('kb', 'refresh'); }
   });
-  win.webContents.on('did-finish-load', () => applySettings());
+  win.on('blur', () => win.webContents.send('blur'));
+  // CHUD_DEBUG=1 npm start: mirror the island's console into the terminal.
+  if (process.env.CHUD_DEBUG) {
+    win.webContents.on('console-message', (e) => console.log(`[renderer:${e.level}] ${e.message}`));
+  }
+  // Links in settings (docs, repos) open in the browser, never in chud.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https:\/\//.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  win.webContents.on('did-finish-load', async () => {
+    applySettings();
+    await remeasure();
+    win.showInactive();
+  });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
 }
 
 app.whenReady().then(() => {
+  if (app.dock) app.dock.hide(); // lives in the notch, not the Dock
   settingsFile = path.join(app.getPath('userData'), 'hud-settings.json');
-  // Migrate settings from the pre-rename "session-hud" userData dir
-  if (!fs.existsSync(settingsFile)) {
-    const legacy = path.join(app.getPath('userData'), '..', 'session-hud', 'hud-settings.json');
-    try {
-      if (fs.existsSync(legacy)) {
-        fs.mkdirSync(path.dirname(settingsFile), { recursive: true });
-        fs.copyFileSync(legacy, settingsFile);
-      }
-    } catch { /* fresh start */ }
-  }
   loadSettings();
   createWindow();
   setInterval(followDisplayTick, 250);
+  screen.on('display-added', remeasure);
+  screen.on('display-removed', remeasure);
+  screen.on('display-metrics-changed', remeasure);
 
-  collector = new Collector((state) => {
-    if (win && !win.isDestroyed()) win.webContents.send('state', state);
+  // Raster icons go through nativeImage: big PNGs shrink to 64px and .icns decodes.
+  const icons = new ProjectIcons({
+    rasterize: (file) => {
+      const img = nativeImage.createFromPath(file);
+      if (img.isEmpty()) return null;
+      const { width } = img.getSize();
+      return (width > 64 ? img.resize({ width: 64, quality: 'best' }) : img).toDataURL();
+    },
   });
-  collector.onScreenshot = async (file) => {
-    const img = await win.webContents.capturePage();
-    fs.writeFileSync(file, img.toPNG());
-  };
-  collector.start();
-
-  collector.onSettingsDebug = (patch) => updateSettings(patch);
-  collector.onFinished = () => playDoneSound();
-
-  ipcMain.handle('get-state', () => collector.getState());
-  ipcMain.handle('focus-session', (_e, key) => collector.focusSession(key));
-  // Live mirror of the session's cmux tab. Falls back to plain focus whenever
-  // the surface can't be resolved or the mirror module isn't present.
-  ipcMain.handle('open-mirror', async (_e, key) => {
-    const s = collector.sessions.get(key);
-    if (!s) return 'unknown session';
-    const surfaces = collector.surfaces || [];
-    const uuid = s.surfaceUuid || s.focus?.cmuxShim || s.procShim;
-    const surf = surfaces.find((x) => x.uuid === uuid);
-    if (!surf) return collector.focusSession(key);
-    try {
-      const { openMirror } = require('./mirror-main');
-      openMirror({ uuid: surf.uuid, workspaceUuid: surf.workspaceUuid, title: surf.title, opacity: settings.mirrorOpacity ?? 1 });
-      return 'mirror opened';
-    } catch (e) {
-      return collector.focusSession(key);
-    }
+  const userData = app.getPath('userData');
+  const openExternal = (url) => shell.openExternal(url);
+  sources = new SourceManager({
+    userDataDir: userData,
+    projectIcons: icons,
+    settings,
+    openExternal,
+    log: (...a) => console.log(...a),
+    onState: (state) => { if (win && !win.isDestroyed()) win.webContents.send('state', state); },
+    onEvents: (events) => {
+      playDoneSound();
+      if (settings.peek && win && !win.isDestroyed()) win.webContents.send('peek', events);
+    },
   });
-  ipcMain.handle('refresh', () => collector.refreshAll());
+  sources.loadBuiltins();
+  // Community plugins: each runs in its own utilityProcess (plugins/host.js).
+  const pluginsDir = path.join(userData, 'plugins');
+  for (const p of plugins.discover(pluginsDir)) {
+    sources.add(plugins.pluginSource(p, { utilityProcess, dataRoot: path.join(userData, 'plugin-data'), log: console.log, openExternal }), { plugin: true });
+  }
+  sources.start();
+  app.on('before-quit', () => sources.stop());
+
+  ipcMain.handle('get-state', () => sources.getState());
+  // Click a thread: open it in the tool it came from (T3 Code, …).
+  ipcMain.handle('focus-session', (_e, key) => (sources.open(String(key)) ? 'opened' : 'no handler'));
+  ipcMain.handle('refresh', () => sources.refresh());
+
+  // Themes: built-ins plus <userData>/themes, which the user (or the gallery) fills.
+  const themesDir = path.join(userData, 'themes');
+  try { fs.mkdirSync(themesDir, { recursive: true }); } catch { /* best effort */ }
+  ipcMain.handle('list-themes', () => themes.listThemes(themesDir));
+  try {
+    fs.watch(themesDir, () => { if (win && !win.isDestroyed()) win.webContents.send('themes-changed'); });
+  } catch { /* no watching; reopen settings to see new themes */ }
+  ipcMain.on('open-folder', (_e, which) => {
+    const dir = which === 'plugins' ? pluginsDir : which === 'themes' ? themesDir : null;
+    if (dir) { fs.mkdirSync(dir, { recursive: true }); shell.openPath(dir); }
+  });
+  // Community gallery: an index in the repo, themes fetched on install.
+  ipcMain.handle('gallery', async () => {
+    const res = await net.fetch(GALLERY_URL, { cache: 'no-cache' });
+    if (!res.ok) throw new Error(`gallery unavailable (HTTP ${res.status})`);
+    const index = await res.json();
+    const installed = new Set(themes.listThemes(themesDir).map((t) => t.id));
+    return {
+      themes: (index.themes || []).map((t) => ({ ...t, installed: installed.has(t.id) })),
+      plugins: index.plugins || [],
+    };
+  });
+  ipcMain.handle('install-theme', async (_e, url) => {
+    if (!/^https:\/\/raw\.githubusercontent\.com\//.test(String(url))) throw new Error('themes install from the community gallery only');
+    const res = await net.fetch(url);
+    if (!res.ok) throw new Error(`download failed (HTTP ${res.status})`);
+    return themes.installTheme(themesDir, await res.text());
+  });
+
+  // The renderer knows where the island is; outside it, clicks pass through.
+  ipcMain.on('interactive', (_e, on) => {
+    if (win && !win.isDestroyed()) win.setIgnoreMouseEvents(!on, { forward: true });
+  });
+  ipcMain.on('expanded', (_e, on) => { expanded = !!on; });
+  ipcMain.on('drag-start', () => dragStart());
+  ipcMain.on('drag-end', () => dragEnd());
   ipcMain.on('preview-sound', (_e, v) => {
     const vol = Math.min(1, Math.max(0, Number(v) || 0));
     previewSound(vol);
@@ -256,7 +444,7 @@ app.whenReady().then(() => {
   });
   ipcMain.on('preview-file', (_e, name, vol) => {
     if (typeof name !== 'string' || name.includes('/') || name.includes('..')) return;
-    playPreview(require('path').join(settings.doneSoundDir, name), Number(vol) || 0);
+    playPreview(path.join(settings.doneSoundDir, name), Number(vol) || 0);
   });
   ipcMain.handle('pick-sound-dir', async () => {
     const r = await dialog.showOpenDialog(win, {
@@ -273,7 +461,7 @@ app.whenReady().then(() => {
   ipcMain.on('return-focus', () => returnFocus());
   ipcMain.on('suspend-hotkey', () => globalShortcut.unregisterAll());
   ipcMain.on('resume-hotkey', () => registerHotkeys());
-  ipcMain.on('close-window', () => win.close());
+  ipcMain.on('quit', () => app.quit());
   ipcMain.on('open-port', (_e, port) => {
     const n = Number(port);
     if (Number.isInteger(n) && n > 0 && n < 65536) shell.openExternal(`http://localhost:${n}`);

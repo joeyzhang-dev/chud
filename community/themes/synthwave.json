@@ -1,0 +1,17 @@
+{
+  "name": "Synthwave",
+  "author": "chud",
+  "description": "Neon pink and cyan on midnight purple.",
+  "tokens": {
+    "--ink": "#120a24",
+    "--fg": "#fbefff",
+    "--fg2": "#c6a7e6",
+    "--fg3": "#7d63a3",
+    "--line": "rgba(255,120,220,0.14)",
+    "--hover": "rgba(255,120,220,0.08)",
+    "--select": "rgba(255,120,220,0.14)",
+    "--needs": "#ff7ad9",
+    "--done": "#5ef6ff",
+    "--failed": "#ff5c7a"
+  }
+}

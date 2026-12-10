@@ -1,0 +1,34 @@
+name: Feature request
+description: Suggest an improvement or a new feature for chud.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Want chud to support a new agent tool? Use the **Agent support** template instead.
+        For open-ended ideas, [Discussions](https://github.com/joeyzhang-dev/chud/discussions) is a good first stop.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+      description: What are you trying to do, and what gets in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like to happen?
+      description: Describe the behavior you'd like. Sketches and mock-ups welcome.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you've considered
+      description: Other approaches, workarounds, or whether this could be a plugin or theme instead.
+  - type: checkboxes
+    id: contribute
+    attributes:
+      label: Contributing
+      options:
+        - label: I'd be willing to open a pull request for this.

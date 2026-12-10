@@ -1,55 +1,102 @@
-# chud
+<p align="center">
+  <img src="assets/banner.png" alt="chud: your coding agents, in the notch" width="100%">
+</p>
 
-Always-on-top macOS HUD for your AI coding sessions. One card per session —
-Claude Code and GitHub Copilot CLI — with live status, so you always know
-who's working, who's waiting on you, and where.
+<p align="center">
+  <b>Every AI coding agent you run, live in your MacBook's notch.</b><br>
+  Who's working. Who needs you. Who just finished. Without switching windows.
+</p>
 
-## What a card shows
+<p align="center">
+  <a href="https://github.com/joeyzhang-dev/chud/releases"><b>Download</b></a> ·
+  <a href="#install">Install</a> ·
+  <a href="docs/themes.md">Themes</a> ·
+  <a href="docs/plugins.md">Plugins</a> ·
+  <a href="CONTRIBUTING.md">Contribute</a>
+</p>
 
-- **cmux tab name** (exact — resolved from each agent process's environment),
-  falling back to the project folder
-- **Status**: `NEEDS INPUT` / `WORKING` / `DONE` / `IDLE` — hook-driven for
-  Claude; screen-verified for Copilot (the tab's own status bar is read, since
-  Copilot only writes to disk at turn boundaries)
-- **`LIVE` badge** when the agent process is still open
-- **localhost port chips** for dev servers the session owns — click to open
-- Last prompt, last reply, branch, and time since last prompt/finish
-- **Click a card** to open a live mirror of that terminal — full colour, cursor,
-  and mac line-editing chords (⌘⌫, ⌥⌫, ⌘←/→, ⌥←/→), typed straight back into the
-  real session (toggle in ⚙ settings; when off, a click jumps to the cmux tab)
+<p align="center">
+  <img src="assets/hero.gif" alt="chud in the notch: agents working, one finishes, the list unfolds" width="760">
+</p>
 
-Active + recent sessions show by default; older ones collapse behind a toggle.
+## Why
 
-## Run
+You have five agents running in three apps. chud puts all of them in one place you're already looking at: the notch.
+
+- **⚡ Live.** Thinking orbs while agents work. A card drops out of the notch the moment one finishes or needs you.
+- **🎯 One click.** Click a thread and you're in it. Click a port chip and you're on its dev server.
+- **🧲 Anywhere.** Lives in the notch, or drag it to any screen edge.
+- **🔒 Local.** Reads your agents' local files. Nothing leaves your Mac.
+
+## Works with
+
+| Tool | What you get |
+|---|---|
+| **T3 Code** | Live, including questions, approvals and subagents |
+| **Claude Code** | Terminal and desktop sessions |
+| **Codex CLI** | Codex CLI sessions |
+| **GitHub Copilot CLI** | Copilot CLI sessions |
+| **Gemini CLI** | Gemini CLI sessions |
+| **Anything else** | [Write a plugin](docs/plugins.md). It takes about 50 lines. |
+
+Turn each one on or off in **Settings → Sources**. Sessions show up once, even when one tool runs another.
+
+## Make it yours
+
+<p align="center">
+  <img src="assets/styles.gif" alt="Resting styles and list layouts" width="760">
+</p>
+
+Three resting styles: **Compact**, **Cozy** and **Comfortable**. Three list layouts: **Detailed**, **List** and **Grid**.
+
+<p align="center">
+  <img src="assets/settings.gif" alt="Settings: thinking orbs, colours, themes" width="760">
+</p>
+
+Nine thinking orbs, any colour you like (RGB mode included), and themes. Five themes are built in, and more come from the [community gallery](community/index.json).
+
+## Install
+
+**Download** the latest `.dmg` from [Releases](https://github.com/joeyzhang-dev/chud/releases), drag it to Applications, and open it.
+
+> Not signed yet. If macOS blocks it, right-click chud → **Open**, or run:
+> `xattr -dr com.apple.quarantine /Applications/chud.app`
+
+**From source**
 
 ```sh
-npm install
-npm start
+git clone https://github.com/joeyzhang-dev/chud && cd chud
+npm install && npm start
 ```
 
-The window starts at the top-right of your active display.
+You need macOS 13 or later. A notch makes it look best, but any screen works.
 
-**Hotkeys** (configurable in ⚙): `⌃⇧Space` focus the HUD, `⌃⇧H` hide/show.
+## Use it
 
-## Wiring
+| Do | To |
+|---|---|
+| **Hover** | Unfold your threads |
+| **Click** | Jump into a thread |
+| **Drag** | Dock it to any edge. Drop it near the top to snap it back into the notch |
+| **⌃⇧Space** | Open from anywhere (↑ ↓ ↩ esc) |
+| **⌃⇧H** | Hide or show |
 
-- **Claude Code** — hooks POST to `http://127.0.0.1:4471`. In
-  `~/.claude/settings.json`, add an `http` hook to `/event` on
-  `SessionStart` / `UserPromptSubmit` / `Stop`, plus a command hook that sends
-  `{session_id, path: $PATH, tty}` to `/env` (identifies the exact cmux tab).
-- **Copilot CLI** — polled from `~/.copilot/session-store.db`, no setup.
-- **cmux** (optional) — tab names, click-to-focus, and screen-verified status.
-  Set `automation.socketControlMode: "password"` + `socketPassword` in
-  `~/.config/cmux/cmux.json`. Without cmux everything else still works.
+## Build on it
 
-## Debug endpoints
+chud is plain JavaScript with no bundler. Read it in an afternoon.
 
-```
-GET /state     current sessions as JSON
-GET /refresh   full re-scan (also the ⟳ button)
-GET /audit     reads every cmux tab's real screen vs what the cards claim
-GET /agents    live agent processes (pid, tab, cwd)
-```
+| Add | Guide |
+|---|---|
+| Support for a tool | [docs/sources.md](docs/sources.md) |
+| A plugin | [docs/plugins.md](docs/plugins.md) · [example](examples/hello-plugin) |
+| A theme | [docs/themes.md](docs/themes.md) |
 
-`/audit` is the trust check: if the HUD ever looks wrong, it prints
-screens-vs-cards so you can see which one is lying.
+PRs welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Credits
+
+- Orbs: [thinking-orbs](https://github.com/Jakubantalik/Libraries.dev) by Jakub Antalik (MIT)
+- Agent marks: from [T3 Code](https://github.com/pingdotgg/t3code) (MIT). The marks belong to Anthropic and OpenAI.
+- Icons: [Lucide](https://lucide.dev) (ISC)
+
+<p align="center"><sub>MIT © the chud contributors</sub></p>
