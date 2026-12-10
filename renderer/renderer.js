@@ -563,3 +563,143 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
+// ---------- settings ----------
+
+function applySettingsUI(s) {
+  lastSettings = s;
+  $('peek-on').checked = s.peek !== false;
+  $('follow').checked = !!s.followDisplay;
+  $('done-sound').checked = !!s.doneSound;
+  $('done-vol').value = s.doneSoundVolume ?? 1;
+  $('done-vol-v').textContent = Math.round((s.doneSoundVolume ?? 1) * 100) + '%';
+  $('done-sound-dir').value = s.doneSoundDir || '';
+  const sym = { Command: '⌘', Control: '⌃', Alt: '⌥', Shift: '⇧' };
+  const pretty = (acc) => (acc || '').split('+').map((p) => sym[p] || p).join(' ');
+  if (document.activeElement !== $('hotkey')) $('hotkey').value = pretty(s.hotkey);
+  if (document.activeElement !== $('toggle-hotkey')) $('toggle-hotkey').value = pretty(s.toggleHotkey);
+  const hint = $('hotkey-hint');
+  hint.classList.toggle('error', !!s.hotkeyError);
+  hint.textContent = s.hotkeyError || 'Open hotkey works from any app · ↑↓ move · Enter opens in T3 · Esc closes';
+}
+
+$('peek-on').addEventListener('change', (e) => window.hud.setSettings({ peek: e.target.checked }));
+$('follow').addEventListener('change', (e) => window.hud.setSettings({ followDisplay: e.target.checked }));
+$('done-sound').addEventListener('change', (e) => window.hud.setSettings({ doneSound: e.target.checked }));
+
+let soundCfg = {};
+async function renderSoundList() {
+  const list = await window.hud.listSounds();
+  soundCfg = {};
+  for (const x of list) soundCfg[x.name] = { enabled: x.enabled, volume: x.volume };
+  $('sound-list').innerHTML = list.length ? list.map((x) => `
+    <div class="srow" data-n="${esc(x.name)}">
+      <input type="checkbox" ${x.enabled ? 'checked' : ''} title="Enable this sound">
+      <span class="nm" title="${esc(x.name)}">${esc(x.name)}</span>
+      <input type="range" min="0" max="1" step="0.05" value="${x.volume}">
+      <span class="val">${Math.round(x.volume * 100)}%</span>
+    </div>`).join('') : '<div class="hint">No sound files in the folder.</div>';
+}
+$('sound-adv').addEventListener('click', async () => {
+  const el = $('sound-list');
+  el.classList.toggle('hidden');
+  $('sound-adv').querySelector('.chev').textContent = el.classList.contains('hidden') ? '▸' : '▾';
+  if (!el.classList.contains('hidden')) await renderSoundList();
+});
+let srowTimer = null;
+$('sound-list').addEventListener('change', (e) => {
+  if (e.target.type !== 'checkbox') return;
+  const n = e.target.closest('.srow')?.dataset.n;
+  if (!n) return;
+  soundCfg[n] = { ...soundCfg[n], enabled: e.target.checked };
+  window.hud.setSettings({ soundConfig: soundCfg });
+});
+$('sound-list').addEventListener('input', (e) => {
+  if (e.target.type !== 'range') return;
+  const row = e.target.closest('.srow'); const n = row?.dataset.n;
+  if (!n) return;
+  const v = parseFloat(e.target.value);
+  row.querySelector('.val').textContent = Math.round(v * 100) + '%';
+  soundCfg[n] = { ...soundCfg[n], volume: v };
+  clearTimeout(srowTimer);
+  srowTimer = setTimeout(() => {
+    window.hud.setSettings({ soundConfig: soundCfg });
+    window.hud.previewFile(n, v * (parseFloat($('done-vol').value) || 1));
+  }, 200);
+});
+let volPreviewTimer = null;
+$('done-vol').addEventListener('input', (e) => {
+  const v = parseFloat(e.target.value);
+  $('done-vol-v').textContent = Math.round(v * 100) + '%';
+  window.hud.setSettings({ doneSoundVolume: v });
+  clearTimeout(volPreviewTimer);
+  volPreviewTimer = setTimeout(() => window.hud.previewSound(v), 200);
+});
+$('done-sound-dir').addEventListener('click', async (e) => {
+  const dir = await window.hud.pickSoundDir();
+  if (dir) e.target.value = dir;
+});
+
+// Hotkey recorder: click the field, press the combo.
+function accFromEvent(e) {
+  const mods = [];
+  if (e.metaKey) mods.push('Command');
+  if (e.ctrlKey) mods.push('Control');
+  if (e.altKey) mods.push('Alt');
+  if (e.shiftKey) mods.push('Shift');
+  const code = e.code;
+  let key = null;
+  if (/^Key[A-Z]$/.test(code)) key = code.slice(3);
+  else if (/^Digit\d$/.test(code)) key = code.slice(5);
+  else if (/^F\d{1,2}$/.test(code)) key = code;
+  else if (code === 'Space') key = 'Space';
+  else if (code.startsWith('Arrow')) key = code.slice(5);
+  else if (code === 'Enter') key = 'Return';
+  else if (code === 'Tab') key = 'Tab';
+  else {
+    const punct = { Minus: '-', Equal: '=', Comma: ',', Period: '.', Slash: '/', Backquote: '`', Semicolon: ';', Quote: "'", BracketLeft: '[', BracketRight: ']', Backslash: '\\' };
+    key = punct[code] || null;
+  }
+  if (!key) return null;
+  if (!mods.length && !/^F\d/.test(key)) return null; // bare keys only for F-keys
+  return [...mods, key].join('+');
+}
+
+function prettyMods(e) {
+  return [e.metaKey && '⌘', e.ctrlKey && '⌃', e.altKey && '⌥', e.shiftKey && '⇧'].filter(Boolean).join('');
+}
+
+function setupRecorder(inputId, settingsKey) {
+  const el = $(inputId);
+  el.addEventListener('focus', () => {
+    recording = true;
+    window.hud.suspendHotkey();
+    el.value = 'Press shortcut…';
+    $('hotkey-hint').textContent = 'Press keys · Esc cancels · ⌫ clears';
+  });
+  el.addEventListener('blur', () => {
+    recording = false;
+    window.hud.resumeHotkey();
+    applySettingsUI(lastSettings);
+  });
+  el.addEventListener('keydown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.key === 'Escape') { el.blur(); return; }
+    if (e.key === 'Backspace' || e.key === 'Delete') {
+      window.hud.setSettings({ [settingsKey]: '' });
+      el.blur();
+      return;
+    }
+    const acc = accFromEvent(e);
+    if (acc) {
+      window.hud.setSettings({ [settingsKey]: acc });
+      el.blur();
+    } else {
+      const mods = prettyMods(e);
+      el.value = mods ? mods + '…' : 'Press shortcut…';
+    }
+  });
+}
+setupRecorder('hotkey', 'hotkey');
+setupRecorder('toggle-hotkey', 'toggleHotkey');
+
