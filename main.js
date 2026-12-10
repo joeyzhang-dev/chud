@@ -77,3 +77,67 @@ function playPreview(file, vol) {
   previewChild = execFile('afplay', ['-v', String(Math.min(1, Math.max(0, vol))), file], () => { previewChild = null; });
 }
 
+// ---------- placement ----------
+
+function targetDisplay() {
+  if (settings.followDisplay) return screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+  return screen.getPrimaryDisplay();
+}
+
+// Dock the canvas to `dock` on `display` and tell the renderer where the
+// island's anchor is inside it. Top docks hang from the very top (over the
+// menu bar, where the notch is); the others sit inside the work area so the
+// Dock and menu bar stay clear.
+function placeOn(display, dock = settings.dock) {
+  if (!win || win.isDestroyed() || !display) return;
+  const b = display.bounds;
+  const wa = display.workArea;
+  const notch = notchFor(display, screens);
+  const edge = dock?.edge || 'top';
+  const inNotch = edge === 'top' && (!dock || dock.notch || typeof dock.pos !== 'number');
+  let ax;
+  let ay;
+  if (edge === 'top') {
+    ay = b.y;
+    if (inNotch) ax = notch ? b.x + notch.x + notch.width / 2 : b.x + b.width / 2;
+    else ax = b.x + dock.pos * b.width;
+  } else if (edge === 'bottom') {
+    ax = wa.x + dock.pos * wa.width;
+    ay = wa.y + wa.height;
+  } else {
+    ax = edge === 'left' ? wa.x : wa.x + wa.width;
+    ay = wa.y + dock.pos * wa.height;
+  }
+  let x = edge === 'left' ? ax : edge === 'right' ? ax - CANVAS_W : ax - CANVAS_W / 2;
+  let y = edge === 'top' ? ay : edge === 'bottom' ? ay - CANVAS_H : ay - CANVAS_H / 2;
+  x = Math.round(Math.min(Math.max(x, b.x), b.x + b.width - CANVAS_W));
+  y = Math.round(Math.min(Math.max(y, b.y), b.y + b.height - CANVAS_H));
+  const key = `${display.id}:${edge}`;
+  const jump = key !== lastPlacement; // new edge or screen: no slide from the old spot
+  lastPlacement = key;
+  win.setBounds({ x, y, width: CANVAS_W, height: CANVAS_H });
+  currentDisplayId = display.id;
+  const useNotch = inNotch && notch;
+  win.webContents.send('geometry', {
+    edge,
+    jump,
+    anchorX: ax - x,
+    anchorY: ay - y,
+    canvasW: CANVAS_W,
+    canvasH: CANVAS_H,
+    notch: useNotch ? { width: notch.width, height: notch.height } : null,
+    barHeight: useNotch ? notch.height : 32,
+  });
+}
+
+function followDisplayTick() {
+  if (!settings.followDisplay || expanded || dragTimer || !win || win.isDestroyed()) return;
+  const d = targetDisplay();
+  if (d && d.id !== currentDisplayId) placeOn(d);
+}
+
+async function remeasure() {
+  screens = await measureNotches();
+  placeOn(targetDisplay());
+}
+
