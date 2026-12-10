@@ -210,16 +210,21 @@ function targetShape() {
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
 
 function layout(jump = false) {
+  // The resting rows keep a fixed width for the current dock, so they're
+  // revealed rather than reflowed as the island grows.
+  if (STYLES[density]) document.documentElement.style.setProperty('--rest-w', `${restWidth()}px`);
   const t = targetShape();
   const { canvasW, canvasH, anchorX, anchorY } = geom;
   t.cx = clamp(anchorX, t.w / 2 + EDGE_GAP, canvasW - t.w / 2 - EDGE_GAP);
   t.cy = clamp(anchorY, t.h / 2 + EDGE_GAP, canvasH - t.h / 2 - EDGE_GAP);
   const collapsed = mode === 'collapsed';
-  island.classList.toggle('tab', collapsed && vertical() && hasWings());
+  island.classList.toggle('resting', collapsed && restCount > 0);
+  island.classList.toggle('tab', collapsed && vertical() && hasWings() && !restCount);
   island.classList.toggle('handle', collapsed && !geom.notch && !hasWings());
   // In the notch with nothing to say: exactly notch-sized, invisible.
   island.classList.toggle('bare', collapsed && !!geom.notch && !hasWings());
-  const cfg = dragging ? SPRING.drag : mode === 'open' ? SPRING.open : mode === 'peek' ? SPRING.peek : SPRING.close;
+  const cfg = dragging ? SPRING.drag : morphing && mode === 'open' ? SPRING.morph
+    : mode === 'open' ? SPRING.open : mode === 'peek' ? SPRING.peek : SPRING.close;
   retarget(t, cfg, jump);
 }
 
@@ -352,12 +357,109 @@ function renderList() {
       if (showSettled) html += settled.map((s, i) => cardHtml(s, current.length + i)).join('');
     }
   }
+  $('list').className = `rows-${rowStyle}`;
   $('list').innerHTML = html;
   applySel();
 }
 
+// ---------- resting rows (Cozy / Comfortable) ----------
+
+function miniStatus(s) {
+  if (s.status === 'idle') return `<span class="pill idle">${timeAgo(s.lastActivity)}</span>`;
+  const label = s.status === 'working' ? timeAgo(s.startedAt || s.lastActivity) : statusLabel(s);
+  return `<span class="pill ${s.status}">${glyph(s.status)}${esc(label)}</span>`;
+}
+
+function renderRest() {
+  const st = STYLES[density];
+  // Threads arrive ranked (needs you, working, failed, done, then most recent),
+  // so this is "what matters now", topped up with recent open threads when
+  // nothing is happening.
+  const rows = st ? sessions().filter(isCurrent).slice(0, st.rows) : [];
+  restCount = rows.length;
+  island.classList.toggle('comfortable', density === 'comfortable');
+  $('rest').innerHTML = rows.map((s) => `
+    <div class="mini" data-key="${esc(s.key)}" title="Open in T3 Code">
+      ${iconHtml(s)}<span class="t">${esc(s.title)}</span>${miniStatus(s)}${logoHtml(s.provider, 'sm' + (s.status === 'working' ? ' spinning' : ''))}
+    </div>`).join('');
+}
+
+// ---------- sources (Settings) ----------
+
+const SOURCE_MARK = { t3: 't3', 'claude-code': 'claude', codex: 'codex', copilot: 'copilot', gemini: 'gemini' };
+const SOURCE_STATE = { live: 'Connected', connecting: 'Connecting…', offline: 'Not connected', unavailable: 'Not installed', off: 'Off' };
+
+function renderSources() {
+  const list = state.sources || [];
+  const html = list.map((src) => {
+    const st = src.enabled ? (src.state || 'offline') : 'off';
+    const detail = st === 'offline' && src.detail ? ` · ${esc(src.detail)}` : '';
+    return `
+      <div class="row src" data-id="${esc(src.id)}">
+        ${logoHtml(SOURCE_MARK[src.id] || src.id, 'src-mark')}
+        <div class="rl"><div class="rt">${esc(src.name)}${src.plugin ? ' <span class="tag">plugin</span>' : ''}</div>
+          <div class="rs"><span class="src-dot ${st}"></span>${SOURCE_STATE[st] || st}${detail}</div></div>
+        <label class="switch"><input type="checkbox" data-src="${esc(src.id)}" ${src.enabled ? 'checked' : ''}><span></span></label>
+      </div>`;
+  }).join('');
+  if ($('sources').dataset.html !== html) { $('sources').dataset.html = html; $('sources').innerHTML = html || '<div class="row"><div class="rs">No sources found.</div></div>'; }
+}
+
+// ---------- themes ----------
+
+let themeList = [];
+let themeId = 'midnight';
+let appliedTokens = [];
+
+function applyTheme() {
+  const theme = themeList.find((t) => t.id === themeId) || themeList[0];
+  const root = document.documentElement.style;
+  for (const k of appliedTokens) root.removeProperty(k);
+  appliedTokens = [];
+  for (const [k, v] of Object.entries(theme?.tokens || {})) { root.setProperty(k, v); appliedTokens.push(k); }
+  document.querySelectorAll('#themes .theme-card').forEach((c) => c.classList.toggle('on', c.dataset.v === (theme?.id || '')));
+}
+
+function themeCardHtml(t) {
+  const v = (k, d) => t.tokens[k] || d;
+  return `
+    <button type="button" class="theme-card" data-v="${esc(t.id)}" title="${esc(t.description || t.name)}">
+      <div class="th-pv" style="--t-ink:${esc(v('--ink', '#000'))};--t-fg:${esc(v('--fg', '#f4f4f5'))};--t-fg2:${esc(v('--fg2', '#a1a1aa'))};--t-needs:${esc(v('--needs', '#fcd34d'))};--t-done:${esc(v('--done', '#6ee7b7'))};--t-fail:${esc(v('--failed', '#fca5a5'))}">
+        <span class="th-row"><i class="d needs"></i><b style="width:58%"></b></span>
+        <span class="th-row"><i class="d work"></i><b style="width:44%"></b></span>
+        <span class="th-row"><i class="d done"></i><b style="width:52%"></b></span>
+      </div>
+      <div class="st-name">${esc(t.name)}</div><div class="st-sub">${esc(t.builtin ? 'Built in' : t.author ? `by ${t.author}` : 'Yours')}</div>
+    </button>`;
+}
+
+async function loadThemes() {
+  try { themeList = (await window.hud.listThemes()) || []; } catch { themeList = []; }
+  $('themes').innerHTML = themeList.map(themeCardHtml).join('');
+  applyTheme();
+}
+
+async function openGallery() {
+  const box = $('gallery');
+  box.classList.add('open');
+  box.innerHTML = '<div class="rs gal-msg">Loading the community gallery…</div>';
+  try {
+    const g = await window.hud.gallery();
+    const items = g.themes.map((t) => `
+      <div class="row gal">
+        <div class="rl"><div class="rt">${esc(t.name)}</div><div class="rs">${esc(t.description || '')}${t.author ? ` · by ${esc(t.author)}` : ''}</div></div>
+        <button type="button" class="chip gal-get" data-url="${esc(t.url)}" ${t.installed ? 'disabled' : ''}>${t.installed ? 'Installed' : 'Get'}</button>
+      </div>`).join('');
+    box.innerHTML = items || '<div class="rs gal-msg">No community themes yet. Be the first: see docs/themes.md.</div>';
+  } catch (e) {
+    box.innerHTML = `<div class="rs gal-msg">Couldn’t reach the gallery. ${esc(e.message || '')}</div>`;
+  }
+}
+
 function render() {
   renderWings();
+  renderSources();
+  renderRest();
   renderList();
   layout();
 }
@@ -429,8 +531,11 @@ function setHover(inside) {
   clearTimeout(leaveTimer);
   if (inside) {
     // A peek waits a beat longer, so brushing past it doesn't unfold everything.
-    hoverTimer = setTimeout(() => { clearTimeout(peekTimer); setMode('open'); }, mode === 'peek' ? 260 : HOVER_OPEN_MS);
-  } else if (!keyboardMode && !recording) {
+    // A peek or a resting row waits a beat longer, so brushing past (or reaching
+    // for a row) doesn't unfold everything.
+    const wait = mode === 'peek' || restCount ? 300 : HOVER_OPEN_MS;
+    hoverTimer = setTimeout(() => { clearTimeout(peekTimer); setMode('open'); }, wait);
+  } else if (!keyboardMode && !recording && !holdOpen) {
     leaveTimer = setTimeout(() => collapse(), LEAVE_CLOSE_MS);
   }
 }
@@ -493,6 +598,8 @@ island.addEventListener('lostpointercapture', endPress);
 island.addEventListener('click', (e) => {
   if (swallowClick) { e.stopPropagation(); e.preventDefault(); return; }
   // A click on the collapsed island opens it straight away.
+  const mini = mode === 'collapsed' && e.target.closest('.mini');
+  if (mini) { e.stopPropagation(); clearTimeout(hoverTimer); window.hud.focusSession(mini.dataset.key); return; }
   if (mode === 'collapsed' && !e.target.closest(NO_DRAG)) { clearTimeout(hoverTimer); setMode('open'); }
 }, true);
 

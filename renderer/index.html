@@ -117,10 +117,34 @@
 
   /* The body (peek card / thread list) keeps a fixed width and is anchored to
      the island's centre, so the island reveals it instead of reflowing it. */
-  #body { position: absolute; top: var(--bar-h); left: 50%; width: var(--body-w, 500px); transform: translateX(-50%); }
-  #island[data-edge=bottom] #body { top: auto; bottom: var(--bar-h); }
+  #body { position: absolute; top: var(--head-h); left: 50%; width: var(--body-w, 500px); transform: translateX(-50%); }
+  #island[data-edge=bottom] #body { top: auto; bottom: var(--head-h); }
   #island[data-edge=left] #body { left: 0; transform: none; }
   #island[data-edge=right] #body { left: auto; right: 0; transform: none; }
+  /* Cozy / Comfortable: the threads that matter, shown while resting */
+  #rest {
+    position: absolute; top: var(--bar-h); left: 50%; width: var(--rest-w, 350px); transform: translateX(-50%);
+    padding: 0 6px 6px; opacity: 0; filter: blur(4px); pointer-events: none;
+    transition: opacity .12s var(--ease), filter .12s var(--ease);
+  }
+  #island[data-edge=bottom] #rest { top: auto; bottom: var(--bar-h); padding: 6px 6px 0; }
+  #island[data-edge=left] #rest { left: 0; transform: none; }
+  #island[data-edge=right] #rest { left: auto; right: 0; transform: none; }
+  #island.resting #rest {
+    opacity: 1; filter: none; pointer-events: auto;
+    transition: opacity .32s var(--ease) .1s, filter .32s var(--ease) .1s;
+  }
+  .mini {
+    display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px;
+    border-radius: 12px; cursor: pointer; transition: background .16s var(--ease), transform .16s var(--ease);
+  }
+  .mini:hover { background: var(--hover); }
+  .mini:active { transform: scale(.985); }
+  .mini .t { flex: 1; min-width: 0; font-weight: 580; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mini .pill { font-size: 11px; gap: 4px; }
+  #island:not(.comfortable) .mini { height: 34px; }
+  #island:not(.comfortable) .mini .t { font-size: 13px; }
+
   #island { --enter-y: -6px; }
   #island[data-edge=bottom] { --enter-y: 6px; }
 
