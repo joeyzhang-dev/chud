@@ -264,3 +264,72 @@ function renderWings() {
   island.title = mode === 'collapsed' ? title : '';
 }
 
+// ---------- open list ----------
+
+function pillHtml(s) {
+  if (s.status === 'idle') return `<span class="pill idle">${timeAgo(s.lastActivity)}</span>`;
+  const elapsed = s.status === 'working' && s.startedAt ? `<span class="idle">${timeAgo(s.startedAt)}</span>` : '';
+  return `<span class="pill ${s.status}">${GLYPH[s.status] || ''}${statusLabel(s)}${elapsed}</span>`;
+}
+
+// One thread, laid out like a row in T3's sidebar:
+//   [icon] owner/repo                     ◌ Working 3m
+//   Thread title
+//   note · ⎇ branch · model        :3000  [agent]
+function cardHtml(s, i = 0) {
+  const meta = [];
+  if (s.note) meta.push(`<span class="ell note">${esc(s.note)}</span>`);
+  if (s.branch) meta.push(`<span class="ell">⎇ ${esc(s.branch)}</span>`);
+  if (s.model) meta.push(`<span class="ell">${esc(modelLabel(s.model))}</span>`);
+  const ports = (s.ports || []).map((p) =>
+    `<span class="port" data-port="${p.port}" title="Open http://localhost:${p.port} (${esc(p.cmd)})">:${p.port}</span>`).join('');
+  return `
+    <div class="card${isCurrent(s) ? '' : ' settled'}" style="--i:${Math.min(i, 12)}" data-key="${esc(s.key)}" title="Open in T3 Code">
+      <div class="r1">${iconHtml(s)}<span class="repo">${esc(s.projectLabel || 'No project')}</span>${pillHtml(s)}</div>
+      <div class="title">${esc(s.title)}</div>
+      <div class="r3"><span class="meta">${meta.join('<span>·</span>')}</span>${ports}${logoHtml(s.provider, 'sm' + (s.status === 'working' ? ' spinning' : ''))}</div>
+    </div>`;
+}
+
+const CONN_TEXT = {
+  connecting: 'Connecting to T3 Code…',
+  reconnecting: 'Reconnecting to T3 Code…',
+  offline: 'Not connected to T3 Code',
+};
+
+function renderList() {
+  const all = sessions();
+  const conn = state.connection || {};
+  const current = all.filter(isCurrent);
+  const settled = all.filter((s) => !isCurrent(s));
+  const live = countBy('working') + countBy('needs-input');
+  $('count').textContent = live ? `${live} active` : `${current.length} open`;
+
+  const banner = $('conn');
+  banner.classList.toggle('hidden', conn.state === 'live');
+  banner.classList.toggle('bad', conn.state === 'offline');
+  banner.textContent = (CONN_TEXT[conn.state] || '') + (conn.detail && conn.state !== 'live' ? ` · ${conn.detail}` : '');
+
+  let html;
+  if (!all.length) {
+    html = conn.state === 'live'
+      ? '<div class="empty">No threads yet. Start one in T3 Code.</div>'
+      : '<div class="empty">Waiting for T3 Code…</div>';
+  } else {
+    html = current.length ? current.map((s, i) => cardHtml(s, i)).join('') : '<div class="empty">All caught up. Every thread is settled.</div>';
+    if (settled.length) {
+      html += `<button class="toggle" id="toggle-settled"><span class="chev">${showSettled ? '▾' : '▸'}</span>
+        ${showSettled ? 'Hide' : 'Show'} ${settled.length} settled</button>`;
+      if (showSettled) html += settled.map((s, i) => cardHtml(s, current.length + i)).join('');
+    }
+  }
+  $('list').innerHTML = html;
+  applySel();
+}
+
+function render() {
+  renderWings();
+  renderList();
+  layout();
+}
+
