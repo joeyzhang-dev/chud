@@ -188,3 +188,57 @@ function dragEnd() {
   updateSettings({ dock: dock.notch ? null : dock });
 }
 
+// ---------- focus + hotkeys ----------
+
+let prevAppBundle = null;
+
+function frontmostBundle() {
+  return new Promise((resolve) => {
+    execFile('osascript', ['-e',
+      'tell application "System Events" to get bundle identifier of first application process whose frontmost is true',
+    ], { timeout: 2000 }, (err, out) => resolve(err ? null : out.trim()));
+  });
+}
+
+// Focus hotkey: open the island and take the keyboard for ↑↓ / Enter / Esc.
+async function onHotkey() {
+  if (!win || win.isDestroyed()) return;
+  if (win.isFocused()) { returnFocus(); return; }
+  prevAppBundle = await frontmostBundle();
+  if (!win.isVisible()) win.showInactive();
+  app.focus({ steal: true });
+  win.focus();
+  win.webContents.send('hotkey-focus');
+}
+
+function returnFocus() {
+  if (prevAppBundle && prevAppBundle !== 'com.github.Electron') {
+    execFile('open', ['-b', prevAppBundle], () => {});
+  }
+  prevAppBundle = null;
+  if (win && !win.isDestroyed()) win.webContents.send('nav-clear');
+}
+
+function onToggleHotkey() {
+  if (!win || win.isDestroyed()) return;
+  if (win.isVisible()) win.hide();
+  else win.showInactive();
+}
+
+function tryRegister(accelerator, fn) {
+  if (!accelerator) return true;
+  try {
+    return globalShortcut.register(accelerator, fn);
+  } catch {
+    return false;
+  }
+}
+
+function registerHotkeys() {
+  globalShortcut.unregisterAll();
+  return {
+    okFocus: tryRegister(settings.hotkey, onHotkey),
+    okToggle: tryRegister(settings.toggleHotkey, onToggleHotkey),
+  };
+}
+
