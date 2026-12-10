@@ -242,3 +242,42 @@ function registerHotkeys() {
   };
 }
 
+// ---------- settings ----------
+
+let settings = { ...DEFAULT_SETTINGS };
+let settingsFile;
+
+function loadSettings() {
+  try { settings = { ...DEFAULT_SETTINGS, ...JSON.parse(fs.readFileSync(settingsFile, 'utf8')) }; } catch { /* first run */ }
+}
+
+function saveSettings() {
+  try { fs.writeFileSync(settingsFile, JSON.stringify(settings, null, 2)); } catch { /* ignore */ }
+}
+
+function applySettings() {
+  if (!win || win.isDestroyed()) return;
+  win.webContents.send('settings', settings);
+}
+
+function updateSettings(patch) {
+  const prev = { hotkey: settings.hotkey, toggleHotkey: settings.toggleHotkey };
+  settings = { ...settings, ...patch };
+  delete settings.hotkeyError;
+  if ('hotkey' in patch || 'toggleHotkey' in patch) {
+    const r = registerHotkeys();
+    if (!r.okFocus) {
+      settings.hotkey = prev.hotkey;
+      settings.hotkeyError = `Could not register "${patch.hotkey}"`;
+    }
+    if (!r.okToggle) {
+      settings.toggleHotkey = prev.toggleHotkey;
+      settings.hotkeyError = `Could not register "${patch.toggleHotkey}"`;
+    }
+    if (!r.okFocus || !r.okToggle) registerHotkeys();
+  }
+  if ('followDisplay' in patch || 'dock' in patch) placeOn(targetDisplay());
+  saveSettings();
+  applySettings();
+}
+
