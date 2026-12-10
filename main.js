@@ -1,22 +1,26 @@
-const { app, BrowserWindow, ipcMain, globalShortcut, screen, shell, dialog, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, globalShortcut, screen, shell, dialog, nativeImage, utilityProcess, net } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { execFile } = require('child_process');
-const { T3Source } = require('./t3source');
+const { SourceManager } = require('./sources');
+const plugins = require('./plugins');
+const themes = require('./themes');
 const { measureNotches, notchFor } = require('./notch');
 const { ProjectIcons } = require('./projecticons');
 
 // The window is a fixed transparent canvas docked to a screen edge: by default
 // hanging from the top, centred on the notch. The island drawn inside it grows
 // and shrinks; everything outside the island lets clicks through.
+// The community gallery (themes now; plugins listed with their repos).
+const GALLERY_URL = 'https://raw.githubusercontent.com/joeyzhang-dev/chud/main/community/index.json';
 const CANVAS_W = 560;
 const CANVAS_H = 540;
 const NOTCH_SNAP_PX = 150; // drop within this of the notch and it snaps back in
 const CORNER_PX = 70; // keep docks this far from screen corners
 
 let win;
-let source;
+let sources; // SourceManager: every enabled agent tool, merged
 let screens = []; // NSScreen notch measurements
 let currentDisplayId = null;
 let expanded = false; // renderer reports this; we don't hop displays while open
@@ -28,6 +32,10 @@ const DEFAULT_SETTINGS = {
   hotkey: 'Control+Shift+Space',
   toggleHotkey: 'Control+Shift+H',
   followDisplay: true,
+  density: 'compact', // compact | cozy | comfortable
+  rowStyle: 'detailed', // detailed | list | grid
+  orb: 'solving', // thinking-orbs state that means "working"
+  orbColor: '#7dd3fc', // tint of the working orbs and the "working" label
   peek: true,
   doneSound: true,
   doneSoundDir: path.join(os.homedir(), 'Downloads', 'claude sfx'),
@@ -35,6 +43,9 @@ const DEFAULT_SETTINGS = {
   // Where the island lives: null = in the notch (top centre without one), or
   // { edge: 'top'|'bottom'|'left'|'right', pos: 0..1 along that edge }.
   dock: null,
+  // Which agent tools to watch (missing = on). Plugins appear here by id too.
+  sources: {},
+  theme: 'midnight',
 };
 
 // ---------- sound ----------
@@ -277,6 +288,7 @@ function updateSettings(patch) {
     if (!r.okFocus || !r.okToggle) registerHotkeys();
   }
   if ('followDisplay' in patch || 'dock' in patch) placeOn(targetDisplay());
+  if ('sources' in patch && sources) sources.applySettings(settings);
   saveSettings();
   applySettings();
 }
@@ -345,26 +357,63 @@ app.whenReady().then(() => {
       return (width > 64 ? img.resize({ width: 64, quality: 'best' }) : img).toDataURL();
     },
   });
-  source = new T3Source({
-    userDataDir: app.getPath('userData'),
-    icons,
+  const userData = app.getPath('userData');
+  const openExternal = (url) => shell.openExternal(url);
+  sources = new SourceManager({
+    userDataDir: userData,
+    projectIcons: icons,
+    settings,
+    openExternal,
+    log: (...a) => console.log(...a),
     onState: (state) => { if (win && !win.isDestroyed()) win.webContents.send('state', state); },
-    onTurnEnded: (events) => {
+    onEvents: (events) => {
       playDoneSound();
       if (settings.peek && win && !win.isDestroyed()) win.webContents.send('peek', events);
     },
   });
-  source.start();
+  sources.loadBuiltins();
+  // Community plugins: each runs in its own utilityProcess (plugins/host.js).
+  const pluginsDir = path.join(userData, 'plugins');
+  for (const p of plugins.discover(pluginsDir)) {
+    sources.add(plugins.pluginSource(p, { utilityProcess, dataRoot: path.join(userData, 'plugin-data'), log: console.log, openExternal }), { plugin: true });
+  }
+  sources.start();
+  app.on('before-quit', () => sources.stop());
 
-  ipcMain.handle('get-state', () => source.getState());
-  // Click a thread: open it in the T3 Code desktop app.
-  ipcMain.handle('focus-session', (_e, key) => {
-    const link = source.threadLink(String(key));
-    if (!link) return 'unknown thread';
-    shell.openExternal(link);
-    return 'opened';
+  ipcMain.handle('get-state', () => sources.getState());
+  // Click a thread: open it in the tool it came from (T3 Code, …).
+  ipcMain.handle('focus-session', (_e, key) => (sources.open(String(key)) ? 'opened' : 'no handler'));
+  ipcMain.handle('refresh', () => sources.refresh());
+
+  // Themes: built-ins plus <userData>/themes, which the user (or the gallery) fills.
+  const themesDir = path.join(userData, 'themes');
+  try { fs.mkdirSync(themesDir, { recursive: true }); } catch { /* best effort */ }
+  ipcMain.handle('list-themes', () => themes.listThemes(themesDir));
+  try {
+    fs.watch(themesDir, () => { if (win && !win.isDestroyed()) win.webContents.send('themes-changed'); });
+  } catch { /* no watching; reopen settings to see new themes */ }
+  ipcMain.on('open-folder', (_e, which) => {
+    const dir = which === 'plugins' ? pluginsDir : which === 'themes' ? themesDir : null;
+    if (dir) { fs.mkdirSync(dir, { recursive: true }); shell.openPath(dir); }
   });
-  ipcMain.handle('refresh', () => source.refresh());
+  // Community gallery: an index in the repo, themes fetched on install.
+  ipcMain.handle('gallery', async () => {
+    const res = await net.fetch(GALLERY_URL, { cache: 'no-cache' });
+    if (!res.ok) throw new Error(`gallery unavailable (HTTP ${res.status})`);
+    const index = await res.json();
+    const installed = new Set(themes.listThemes(themesDir).map((t) => t.id));
+    return {
+      themes: (index.themes || []).map((t) => ({ ...t, installed: installed.has(t.id) })),
+      plugins: index.plugins || [],
+    };
+  });
+  ipcMain.handle('install-theme', async (_e, url) => {
+    if (!/^https:\/\/raw\.githubusercontent\.com\//.test(String(url))) throw new Error('themes install from the community gallery only');
+    const res = await net.fetch(url);
+    if (!res.ok) throw new Error(`download failed (HTTP ${res.status})`);
+    return themes.installTheme(themesDir, await res.text());
+  });
+
   // The renderer knows where the island is; outside it, clicks pass through.
   ipcMain.on('interactive', (_e, on) => {
     if (win && !win.isDestroyed()) win.setIgnoreMouseEvents(!on, { forward: true });

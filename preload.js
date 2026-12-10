@@ -27,4 +27,9 @@ contextBridge.exposeInMainWorld('hud', {
   listSounds: () => ipcRenderer.invoke('list-sounds'),
   previewFile: (n, v) => ipcRenderer.send('preview-file', n, v),
   quit: () => ipcRenderer.send('quit'),
+  listThemes: () => ipcRenderer.invoke('list-themes'),
+  onThemesChanged: (cb) => ipcRenderer.on('themes-changed', () => cb()),
+  openFolder: (which) => ipcRenderer.send('open-folder', which),
+  gallery: () => ipcRenderer.invoke('gallery'),
+  installTheme: (url) => ipcRenderer.invoke('install-theme', url),
 });
