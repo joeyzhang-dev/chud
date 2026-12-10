@@ -1,0 +1,17 @@
+{
+  "name": "Matcha",
+  "author": "chud",
+  "description": "Calm greens on near-black.",
+  "tokens": {
+    "--ink": "#0b100b",
+    "--fg": "#eef6e9",
+    "--fg2": "#a5b89c",
+    "--fg3": "#62735c",
+    "--line": "rgba(170,220,150,0.11)",
+    "--hover": "rgba(170,220,150,0.07)",
+    "--select": "rgba(170,220,150,0.12)",
+    "--needs": "#f2d675",
+    "--done": "#9fe39a",
+    "--failed": "#f29a8a"
+  }
+}

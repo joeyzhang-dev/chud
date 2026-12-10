@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "about": "The chud community gallery. Add your theme or plugin with a pull request: see docs/themes.md and docs/plugins.md.",
+  "themes": [
+    {
+      "id": "synthwave",
+      "name": "Synthwave",
+      "author": "chud",
+      "description": "Neon pink and cyan on midnight purple.",
+      "url": "https://raw.githubusercontent.com/joeyzhang-dev/chud/main/community/themes/synthwave.json"
+    },
+    {
+      "id": "matcha",
+      "name": "Matcha",
+      "author": "chud",
+      "description": "Calm greens on near-black.",
+      "url": "https://raw.githubusercontent.com/joeyzhang-dev/chud/main/community/themes/matcha.json"
+    }
+  ],
+  "plugins": []
+}
