@@ -1,15 +1,15 @@
 {
   "name": "chud",
   "version": "0.1.0",
-  "description": "chud — always-on-top live dashboard for Claude Code and Copilot sessions",
+  "description": "chud \u2014 always-on-top live dashboard for Claude Code and Copilot sessions",
   "main": "main.js",
   "scripts": {
     "start": "electron ."
   },
   "devDependencies": {
-    "electron": "^33.0.0"
+    "electron": "^45.7.0"
   },
   "allowScripts": {
-    "electron@33.4.11": true
+    "electron@45.7.0": true
   }
 }
