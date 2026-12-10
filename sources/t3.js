@@ -1,4 +1,4 @@
-// T3 Code as chud's only source of truth.
+// T3 Code source.
 //
 // chud subscribes to the local T3 server's live thread list over its
 // WebSocket RPC ("orchestration.subscribeShell"), the same stream T3's own
@@ -20,7 +20,6 @@ const TOKEN_TTL = '30d';
 const TOKEN_REISSUE_MS = 25 * 24 * 3600 * 1000; // re-mint before the 30d TTL lapses
 const PING_MS = 10000;
 const STALE_SOCKET_MS = 35000; // server pongs after 20s idle; no frame for this long = dead
-const PORT_POLL_MS = 5000;
 
 const WORKING = new Set(['preparing', 'queued', 'starting', 'running', 'waiting']);
 const FAILED = new Set(['failed']);
@@ -56,14 +55,14 @@ function readRuntime() {
 }
 
 class T3Source {
-  constructor({ userDataDir, onState, onTurnEnded, icons }) {
-    this.icons = icons || null; // ProjectIcons
-    this.tokenFile = path.join(userDataDir, 't3-token.json');
-    this.onState = onState || (() => {});
-    this.onTurnEnded = onTurnEnded || (() => {});
-    this.threads = new Map(); // id -> ThreadShell
+  constructor() {
+    this.id = 't3';
+    this.name = 'T3 Code';
+    this.ctx = null;
+    this.timers = [];
+    this.tokenFile = null;
+    this.threadMap = new Map(); // id -> ThreadShell
     this.projects = new Map(); // id -> ProjectShell
-    this.ports = new Map(); // thread id -> [{port, cmd}]
     this.environmentId = null;
     this.origin = null;
     this.snapshotSequence = 0;
@@ -75,14 +74,56 @@ class T3Source {
     this.reqId = 0;
     this.shellReqId = null;
     this.lastFrameAt = 0;
-    this.prevStatus = new Map(); // id -> last derived status, for turn-end sounds
   }
 
-  start() {
+  // ---------- source contract (sources/base.js) ----------
+
+  start(ctx) {
+    this.ctx = ctx;
+    this.tokenFile = path.join(ctx.userDataDir, 't3-token.json');
+    if (!fs.existsSync(T3_HOME)) { this.conn = { state: 'unavailable', detail: 'T3 Code is not installed' }; return; }
+    this.stopped = false;
     this.connect();
-    setInterval(() => this.heartbeat(), PING_MS);
-    setInterval(() => this.emit(), 15000); // relative times
-    setInterval(() => this.pollPorts(), PORT_POLL_MS);
+    this.timers.push(setInterval(() => this.heartbeat(), PING_MS));
+  }
+
+  stop() {
+    this.stopped = true;
+    for (const t of this.timers) clearInterval(t);
+    this.timers = [];
+    clearTimeout(this.reconnectTimer);
+    if (this.ws) { const ws = this.ws; this.ws = null; try { ws.close(); } catch { /* closing */ } }
+    this.synced = false;
+  }
+
+  status() {
+    const s = this.conn.state;
+    return { state: s === 'reconnecting' ? 'connecting' : s, detail: this.conn.detail };
+  }
+
+  // A synced T3 vouches for the threads it runs, so other sources hide their copies.
+  isLive() { return this.synced && this.conn.state === 'live'; }
+
+  // The T3 server's own port isn't a dev server worth a chip.
+  ownPorts() {
+    try { return [Number(new URL(this.origin).port)]; } catch { return []; }
+  }
+
+  open(thread) {
+    const link = this.threadLink(thread.key.slice(this.id.length + 1));
+    if (!link) return false;
+    this.ctx.openExternal(link);
+    return true;
+  }
+
+  icon(thread) {
+    const icons = this.ctx?.projectIcons;
+    if (!icons) return null;
+    return icons.iconFor(this.projects.get(thread.projectId), [...this.projects.values()]);
+  }
+
+  emit() {
+    this.ctx?.update();
   }
 
   // ---------- token ----------
@@ -132,6 +173,7 @@ class T3Source {
   }
 
   scheduleReconnect(detail) {
+    if (this.stopped) return;
     this.setConn(this.synced ? 'reconnecting' : 'offline', detail);
     clearTimeout(this.reconnectTimer);
     this.reconnectTimer = setTimeout(() => this.connect(), this.backoff);
@@ -248,14 +290,13 @@ class T3Source {
         // enriches project identity (threads: []); merge it, never replace.
         const refreshOnly = Array.isArray(v.resolvedRepositoryIdentityRoots);
         if (!refreshOnly) {
-          this.threads.clear();
+          this.threadMap.clear();
           this.projects.clear();
           this.snapshotSequence = s.snapshotSequence || 0;
           this.lastSequence = this.snapshotSequence;
         }
         for (const p of s.projects || []) this.projects.set(p.id, { ...this.projects.get(p.id), ...p });
-        for (const t of s.threads || []) this.threads.set(t.id, t);
-        if (!refreshOnly && !this.synced) this.primeStatuses();
+        for (const t of s.threads || []) this.threadMap.set(t.id, t);
         return true;
       }
       case 'synchronized':
@@ -265,11 +306,11 @@ class T3Source {
         return true;
       case 'thread.updated':
         if (this.stale(v)) return false;
-        this.threads.set(v.thread.id, v.thread);
+        this.threadMap.set(v.thread.id, v.thread);
         return true;
       case 'thread.removed':
         if (this.stale(v)) return false;
-        return this.threads.delete(v.threadId);
+        return this.threadMap.delete(v.threadId);
       case 'project.updated':
         if (this.stale(v)) return false;
         this.projects.set(v.project.id, v.project);
@@ -289,17 +330,11 @@ class T3Source {
     return false;
   }
 
-  // Seed transition tracking from the first snapshot so connecting doesn't
-  // play a sound for every thread that finished before chud started.
-  primeStatuses() {
-    for (const s of this.cards()) this.prevStatus.set(s.key, s.status);
-  }
-
   // ---------- derived cards ----------
 
   childrenByParent() {
     const map = new Map();
-    for (const t of this.threads.values()) {
+    for (const t of this.threadMap.values()) {
       const parent = t.lineage?.relationshipToParent === 'subagent' && t.lineage.parentThreadId;
       if (!parent) continue;
       if (!map.has(parent)) map.set(parent, []);
@@ -308,18 +343,15 @@ class T3Source {
     return map;
   }
 
-  cards() {
+  threads() {
     const now = Date.now();
     const kids = this.childrenByParent();
     const out = [];
-    for (const t of this.threads.values()) {
+    for (const t of this.threadMap.values()) {
       if (t.lineage?.relationshipToParent === 'subagent') continue; // rolled into the parent
       if (t.deletedAt || t.archivedAt) continue;
       out.push(this.card(t, kids.get(t.id) || [], now));
     }
-    const rank = { 'needs-input': 0, working: 1, failed: 2, done: 3, idle: 4 };
-    out.sort((a, b) => (rank[a.status] - rank[b.status]) || (b.lastActivity - a.lastActivity)
-      || a.key.localeCompare(b.key));
     return out;
   }
 
@@ -364,7 +396,7 @@ class T3Source {
       ms(t.latestUserMessageAt), ms(t.updatedAt),
     );
     return {
-      key: t.id,
+      key: `t3:${t.id}`,
       title: t.title || 'Untitled thread',
       project: project?.title || null,
       // T3 labels a thread with its repo (owner/name) when it knows one.
@@ -381,117 +413,16 @@ class T3Source {
       pinned: !!t.pinnedAt,
       lastActivity,
       startedAt: ms(t.activityRunStartedAt) || ms(t.latestRunStartedAt),
-      ports: this.ports.get(t.id) || [],
       pullRequest: t.branchPullRequest || null,
     };
   }
 
-  getState() {
-    const sessions = this.cards();
-    // Turn ended (working → anything else) or a thread started needing you:
-    // the main process plays the sound and the notch peeks the thread.
-    const events = [];
-    for (const s of sessions) {
-      const prev = this.prevStatus.get(s.key);
-      if (prev && prev !== s.status && (prev === 'working' || s.status === 'needs-input')) {
-        const kind = s.status === 'needs-input' || s.status === 'failed' ? s.status : 'finished';
-        events.push({ kind, card: s });
-      }
-      this.prevStatus.set(s.key, s.status);
-    }
-    if (events.length && this.synced) this.onTurnEnded(events);
-    const icons = {};
-    if (this.icons) {
-      const all = [...this.projects.values()];
-      for (const s of sessions) {
-        if (s.projectId && !(s.projectId in icons)) icons[s.projectId] = this.icons.iconFor(this.projects.get(s.projectId), all);
-      }
-    }
-    return { sessions, icons, connection: this.conn, updatedAt: Date.now() };
-  }
-
-  emit() {
-    this.onState(this.getState());
-  }
-
   threadLink(id) {
-    if (!this.environmentId || !this.threads.has(id)) return null;
+    if (!this.environmentId || !this.threadMap.has(id)) return null;
     return `t3code://threads/${encodeURIComponent(this.environmentId)}/${encodeURIComponent(id)}`;
   }
-
-  // ---------- localhost ports owned by a thread's checkout ----------
-
-  pollPorts() {
-    if (this.portsBusy || !this.threads.size) return;
-    this.portsBusy = true;
-    listeningProcesses().then((rows) => {
-      const next = new Map();
-      const roots = [];
-      for (const t of this.threads.values()) {
-        if (t.lineage?.relationshipToParent === 'subagent') continue;
-        const root = t.worktreePath || this.projects.get(t.projectId)?.workspaceRoot;
-        if (root && root !== '/' && root !== os.homedir()) roots.push([t.id, root]);
-      }
-      for (const r of rows) {
-        if (!r.cwd || r.cwd === '/' || r.port === Number(new URL(this.origin || 'http://x:0').port)) continue;
-        // Most specific root wins, so a worktree's dev server isn't also
-        // credited to every thread working in the main checkout.
-        let best = 0;
-        const owners = [];
-        for (const [id, root] of roots) {
-          if (r.cwd !== root && !r.cwd.startsWith(root + '/')) continue;
-          if (root.length > best) { best = root.length; owners.length = 0; }
-          if (root.length === best) owners.push(id);
-        }
-        for (const id of owners) {
-          const list = next.get(id) || [];
-          if (!list.some((p) => p.port === r.port)) list.push({ port: r.port, cmd: r.cmd });
-          next.set(id, list);
-        }
-      }
-      for (const list of next.values()) list.sort((a, b) => a.port - b.port);
-      const changed = JSON.stringify([...next]) !== JSON.stringify([...this.ports]);
-      this.ports = next;
-      if (changed) this.emit();
-    }).finally(() => { this.portsBusy = false; });
-  }
 }
 
-// Every process LISTENing on TCP, with its cwd. Dev servers detach from any
-// terminal, so cwd is the only reliable link back to a checkout.
-function listeningProcesses() {
-  return new Promise((resolve) => {
-    execFile('lsof', ['-nP', '-iTCP', '-sTCP:LISTEN'], { timeout: 5000 }, (err, stdout) => {
-      if (err && !stdout) return resolve([]);
-      const byPid = new Map();
-      for (const line of String(stdout).split('\n').slice(1)) {
-        const f = line.trim().split(/\s+/);
-        if (f.length < 9) continue;
-        const pid = f[1];
-        const port = parseInt(String(f[8]).split(':').pop(), 10);
-        if (!pid || !Number.isFinite(port)) continue;
-        const entry = byPid.get(pid) || { pid, cmd: f[0], ports: new Set() };
-        entry.ports.add(port);
-        byPid.set(pid, entry);
-      }
-      const pids = [...byPid.keys()];
-      if (!pids.length) return resolve([]);
-      execFile('lsof', ['-a', '-d', 'cwd', '-p', pids.join(','), '-Fn'], { timeout: 5000 }, (_e, out2) => {
-        const cwds = new Map();
-        let cur = null;
-        for (const line of String(out2 || '').split('\n')) {
-          if (line.startsWith('p')) cur = line.slice(1);
-          else if (line.startsWith('n') && cur) cwds.set(cur, line.slice(1));
-        }
-        const rows = [];
-        for (const e of byPid.values()) {
-          const cwd = cwds.get(e.pid) || null;
-          for (const port of e.ports) rows.push({ pid: e.pid, port, cmd: e.cmd, cwd });
-        }
-        resolve(rows);
-      });
-    });
-  });
-}
-
-module.exports = { T3Source };
+module.exports = function createT3Source() {
+  return new T3Source();
+};
