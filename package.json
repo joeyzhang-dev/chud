@@ -1,15 +1,92 @@
 {
   "name": "chud",
   "version": "0.1.0",
-  "description": "chud — always-on-top overlay for your T3 Code threads",
+  "description": "chud \u2014 always-on-top overlay for your T3 Code threads",
+  "keywords": [
+    "electron",
+    "macos",
+    "notch",
+    "dynamic-island",
+    "overlay",
+    "ai-agents",
+    "coding-agents",
+    "t3-code",
+    "claude-code",
+    "codex"
+  ],
+  "homepage": "https://github.com/joeyzhang-dev/chud#readme",
+  "bugs": {
+    "url": "https://github.com/joeyzhang-dev/chud/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/joeyzhang-dev/chud.git"
+  },
+  "license": "MIT",
+  "author": "the chud contributors",
   "main": "main.js",
   "scripts": {
-    "start": "electron ."
+    "start": "electron .",
+    "check": "node scripts/check.js",
+    "dist": "electron-builder --mac",
+    "dist:dir": "electron-builder --mac --dir"
   },
   "devDependencies": {
-    "electron": "^45.7.0"
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
   },
   "allowScripts": {
     "electron@45.7.0": true
+  },
+  "build": {
+    "appId": "io.github.joeyzhang-dev.chud",
+    "productName": "chud",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "notch.js",
+      "projecticons.js",
+      "sources/**",
+      "plugins/**",
+      "themes/**",
+      "renderer/**",
+      "package.json",
+      "!**/*.test.js",
+      "!**/*.spec.js",
+      "!**/test/**",
+      "!**/tests/**",
+      "!**/__tests__/**",
+      "!**/scratch/**",
+      "!**/*.map",
+      "!**/.DS_Store"
+    ],
+    "mac": {
+      "category": "public.app-category.developer-tools",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "artifactName": "${productName}-${version}-${arch}.${ext}",
+      "hardenedRuntime": true,
+      "darkModeSupport": true,
+      "extendInfo": {
+        "LSUIElement": true
+      },
+      "minimumSystemVersion": "13.0",
+      "icon": "build/icon.icns"
+    }
   }
 }
