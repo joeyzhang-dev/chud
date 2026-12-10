@@ -330,6 +330,15 @@ function createWindow() {
     else if (k === 'r') { event.preventDefault(); win.webContents.send('kb', 'refresh'); }
   });
   win.on('blur', () => win.webContents.send('blur'));
+  // CHUD_DEBUG=1 npm start: mirror the island's console into the terminal.
+  if (process.env.CHUD_DEBUG) {
+    win.webContents.on('console-message', (e) => console.log(`[renderer:${e.level}] ${e.message}`));
+  }
+  // Links in settings (docs, repos) open in the browser, never in chud.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https:\/\//.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
   win.webContents.on('did-finish-load', async () => {
     applySettings();
     await remeasure();
