@@ -1,55 +1,102 @@
-# chud
+<p align="center">
+  <img src="assets/banner.png" alt="chud: your coding agents, in the notch" width="100%">
+</p>
 
-An always-on-top macOS overlay for your [T3 Code](https://github.com/pingdotgg/t3code)
-threads. You get one card per thread, for every agent T3 runs (Claude, Codex and the
-rest), with live status. At a glance you can see which agent is working, which one
-needs you, and which one just finished.
+<p align="center">
+  <b>Every AI coding agent you run, live in your MacBook's notch.</b><br>
+  Who's working. Who needs you. Who just finished. Without switching windows.
+</p>
 
-## What a card shows
+<p align="center">
+  <a href="https://github.com/joeyzhang-dev/chud/releases"><b>Download</b></a> ·
+  <a href="#install">Install</a> ·
+  <a href="docs/themes.md">Themes</a> ·
+  <a href="docs/plugins.md">Plugins</a> ·
+  <a href="CONTRIBUTING.md">Contribute</a>
+</p>
 
-- **Thread title**, the T3 project it belongs to, and the agent (`CLAUDE`, `CODEX`, …)
-- **Status**:
-  - `NEEDS YOU`: a question or an approval is waiting, including one from a subagent.
-  - `WORKING`: shows how long the turn has run, plus any subagents or waits.
-  - `DONE`: finished and you haven't looked yet.
-  - `FAILED`: includes usage limits.
-  - `IDLE`
-- **Branch**
-- **localhost port chips** for dev servers running from the thread's checkout. Click
-  one to open it.
-- **Click a card** (or press ↑↓ then Enter) to open that thread in the T3 Code app.
+<p align="center">
+  <img src="assets/hero.gif" alt="chud in the notch: agents working, one finishes, the list unfolds" width="760">
+</p>
 
-Threads T3 has settled go behind a toggle. A sound plays when a thread finishes or
-starts needing you. You choose the folder and set the volume for each sound in ⚙.
+## Why
 
-## Run
+You have five agents running in three apps. chud puts all of them in one place you're already looking at: the notch.
+
+- **⚡ Live.** Thinking orbs while agents work. A card drops out of the notch the moment one finishes or needs you.
+- **🎯 One click.** Click a thread and you're in it. Click a port chip and you're on its dev server.
+- **🧲 Anywhere.** Lives in the notch, or drag it to any screen edge.
+- **🔒 Local.** Reads your agents' local files. Nothing leaves your Mac.
+
+## Works with
+
+| Tool | What you get |
+|---|---|
+| **T3 Code** | Live, including questions, approvals and subagents |
+| **Claude Code** | Terminal and desktop sessions |
+| **Codex CLI** | Codex CLI sessions |
+| **GitHub Copilot CLI** | Copilot CLI sessions |
+| **Gemini CLI** | Gemini CLI sessions |
+| **Anything else** | [Write a plugin](docs/plugins.md). It takes about 50 lines. |
+
+Turn each one on or off in **Settings → Sources**. Sessions show up once, even when one tool runs another.
+
+## Make it yours
+
+<p align="center">
+  <img src="assets/styles.gif" alt="Resting styles and list layouts" width="760">
+</p>
+
+Three resting styles: **Compact**, **Cozy** and **Comfortable**. Three list layouts: **Detailed**, **List** and **Grid**.
+
+<p align="center">
+  <img src="assets/settings.gif" alt="Settings: thinking orbs, colours, themes" width="760">
+</p>
+
+Nine thinking orbs, any colour you like (RGB mode included), and themes. Five themes are built in, and more come from the [community gallery](community/index.json).
+
+## Install
+
+**Download** the latest `.dmg` from [Releases](https://github.com/joeyzhang-dev/chud/releases), drag it to Applications, and open it.
+
+> Not signed yet. If macOS blocks it, right-click chud → **Open**, or run:
+> `xattr -dr com.apple.quarantine /Applications/chud.app`
+
+**From source**
 
 ```sh
-npm install
-npm start
+git clone https://github.com/joeyzhang-dev/chud && cd chud
+npm install && npm start
 ```
 
-You need T3 Code running on this Mac. The window starts at the top-right of the
-display your cursor is on.
+You need macOS 13 or later. A notch makes it look best, but any screen works.
 
-**Hotkeys** (configurable in ⚙):
-- `⌃⇧Space`: focus the overlay
-- `⌃⇧H`: hide or show it
-- `⌘S`: settings, while focused
-- `⌘R`: re-sync, while focused
+## Use it
 
-## How it talks to T3
+| Do | To |
+|---|---|
+| **Hover** | Unfold your threads |
+| **Click** | Jump into a thread |
+| **Drag** | Dock it to any edge. Drop it near the top to snap it back into the notch |
+| **⌃⇧Space** | Open from anywhere (↑ ↓ ↩ esc) |
+| **⌃⇧H** | Hide or show |
 
-chud subscribes to the local T3 server's live thread list
-(`orchestration.subscribeShell` over its WebSocket RPC). This is the same stream
-T3's desktop, web and phone apps use. Updates are pushed, so nothing polls the
-agents and you don't set up any hooks.
+## Build on it
 
-On first launch chud runs
-`t3 auth session issue --scope orchestration:read --label chud --ttl 30d` and keeps
-the token in its userData folder with mode 0600. The token can only read, and it
-appears in T3 under **Settings → Sharing & access** as `chud`. If you revoke it,
-chud mints a new one the next time it connects.
+chud is plain JavaScript with no bundler. Read it in an afternoon.
 
-The server address comes from `~/.t3/userdata/server-runtime.json`, so a port
-change gets picked up automatically.
+| Add | Guide |
+|---|---|
+| Support for a tool | [docs/sources.md](docs/sources.md) |
+| A plugin | [docs/plugins.md](docs/plugins.md) · [example](examples/hello-plugin) |
+| A theme | [docs/themes.md](docs/themes.md) |
+
+PRs welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Credits
+
+- Orbs: [thinking-orbs](https://github.com/Jakubantalik/Libraries.dev) by Jakub Antalik (MIT)
+- Agent marks: from [T3 Code](https://github.com/pingdotgg/t3code) (MIT). The marks belong to Anthropic and OpenAI.
+- Icons: [Lucide](https://lucide.dev) (ISC)
+
+<p align="center"><sub>MIT © the chud contributors</sub></p>
