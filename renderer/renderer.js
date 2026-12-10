@@ -475,3 +475,45 @@ window.hud.onBlur(() => {
   if (keyboardMode && !hovering) collapse();
 });
 
+// ---------- clicks ----------
+
+$('list').addEventListener('click', (e) => {
+  const chip = e.target.closest('.port');
+  if (chip) { e.stopPropagation(); window.hud.openPort(chip.dataset.port); return; }
+  if (e.target.closest('#toggle-settled')) {
+    showSettled = !showSettled;
+    sel = -1;
+    renderList();
+    layout();
+    return;
+  }
+  const card = e.target.closest('.card');
+  if (!card?.dataset.key) return;
+  window.hud.focusSession(card.dataset.key);
+  collapse();
+});
+
+$('refresh').addEventListener('click', async (e) => {
+  const el = e.currentTarget;
+  el.classList.add('spin');
+  try { await window.hud.refresh(); } finally { setTimeout(() => el.classList.remove('spin'), 600); }
+});
+
+function closeSettings() {
+  $('settings').classList.add('hidden');
+  $('listview').classList.remove('hidden');
+  $('gear').classList.remove('active');
+}
+$('gear').addEventListener('click', () => {
+  const opening = $('settings').classList.contains('hidden');
+  $('settings').classList.toggle('hidden', !opening);
+  $('listview').classList.toggle('hidden', opening);
+  $('gear').classList.toggle('active', opening);
+  layout();
+});
+$('quit').addEventListener('click', () => window.hud.quit());
+$('renotch').addEventListener('click', () => { window.hud.setSettings({ dock: null }); collapse(); });
+
+// Keep the island's height in step with whatever the panel shows.
+new ResizeObserver(() => { if (mode === 'open') layout(); }).observe($('body'));
+
