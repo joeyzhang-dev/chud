@@ -851,10 +851,8 @@ function applySettingsUI(s) {
   $('peek-on').checked = s.peek !== false;
   $('follow').checked = !!s.followDisplay;
   $('done-sound').checked = !!s.doneSound;
-  setVolumeUI(s.doneSoundVolume ?? 1);
-  const dir = s.doneSoundDir || '';
-  $('done-sound-dir-name').textContent = dir ? dir.split('/').filter(Boolean).pop() : 'Choose…';
-  $('done-sound-dir').title = dir || 'Choose the sound folder';
+  if (document.activeElement !== $('done-vol')) setVolumeUI(s.doneSoundVolume ?? 0.7);
+  Sounds.sync(s);
   if (document.activeElement !== $('hotkey')) $('hotkey').innerHTML = capsHtml(s.hotkey);
   if (document.activeElement !== $('toggle-hotkey')) $('toggle-hotkey').innerHTML = capsHtml(s.toggleHotkey);
   const hint = $('hotkey-hint');
@@ -956,47 +954,210 @@ $('density').addEventListener('click', (e) => {
 });
 $('peek-on').addEventListener('change', (e) => window.hud.setSettings({ peek: e.target.checked }));
 $('follow').addEventListener('change', (e) => window.hud.setSettings({ followDisplay: e.target.checked }));
-$('done-sound').addEventListener('change', (e) => window.hud.setSettings({ doneSound: e.target.checked }));
 
-let soundCfg = {};
-async function renderSoundList() {
-  const list = await window.hud.listSounds();
-  soundCfg = {};
-  for (const x of list) soundCfg[x.name] = { enabled: x.enabled, volume: x.volume };
-  $('sound-list').innerHTML = list.length ? list.map((x) => `
-    <div class="srow" data-n="${esc(x.name)}">
-      <input type="checkbox" ${x.enabled ? 'checked' : ''} title="Enable this sound">
-      <span class="nm" title="${esc(x.name)}">${esc(x.name)}</span>
-      <input type="range" min="0" max="1" step="0.05" value="${x.volume}">
-      <span class="val">${Math.round(x.volume * 100)}%</span>
-    </div>`).join('') : '<div class="hint">No sound files in the folder.</div>';
-}
-$('sound-adv').addEventListener('click', async () => {
-  const el = $('sound-list');
-  el.classList.toggle('hidden');
-  $('sound-adv').classList.toggle('expanded', !el.classList.contains('hidden'));
-  if (!el.classList.contains('hidden')) await renderSoundList();
-});
-let srowTimer = null;
-$('sound-list').addEventListener('change', (e) => {
-  if (e.target.type !== 'checkbox') return;
-  const n = e.target.closest('.srow')?.dataset.n;
-  if (!n) return;
-  soundCfg[n] = { ...soundCfg[n], enabled: e.target.checked };
-  window.hud.setSettings({ soundConfig: soundCfg });
-});
-$('sound-list').addEventListener('input', (e) => {
-  if (e.target.type !== 'range') return;
-  const row = e.target.closest('.srow'); const n = row?.dataset.n;
-  if (!n) return;
-  const v = parseFloat(e.target.value);
-  row.querySelector('.val').textContent = Math.round(v * 100) + '%';
-  soundCfg[n] = { ...soundCfg[n], volume: v };
-  clearTimeout(srowTimer);
-  srowTimer = setTimeout(() => {
-    window.hud.setSettings({ soundConfig: soundCfg });
-    window.hud.previewFile(n, v * (parseFloat($('done-vol').value) || 1));
-  }, 200);
+// ---------- sounds ----------
+// One sound per event. Tiles show the real waveform (decoded here, which is
+// also how previews play) and light up left to right while they sound.
+
+const Sounds = (() => {
+  const BARS = 22;
+  const ICON = {
+    none: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4.7a.7.7 0 0 0-1.2-.5L6.4 7.6A1.4 1.4 0 0 1 5.4 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.4a1.4 1.4 0 0 1 1 .4l3.4 3.4a.7.7 0 0 0 1.2-.5z"/><path d="m22 9-6 6"/><path d="m16 9 6 6"/></svg>',
+    add: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>',
+    x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>',
+  };
+  let ctx = null;
+  let ev = 'done';
+  let list = { builtin: [], user: [] };
+  let chosen = { done: 'glass', attention: 'nudge' };
+  let volume = 0.7;
+  const cache = new Map(); // id -> Promise<{ buffer, bars }>
+  let playing = null; // { id, src, start, dur }
+
+  const audio = () => (ctx ||= new AudioContext());
+
+  function decode(id) {
+    if (!cache.has(id)) {
+      cache.set(id, (async () => {
+        const bytes = await window.hud.soundBytes(id);
+        if (!bytes) throw new Error('missing');
+        const ab = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+        const buffer = await audio().decodeAudioData(ab);
+        // Peak per slice, square-rooted so quiet tails still read.
+        const data = buffer.getChannelData(0);
+        const step = Math.max(1, Math.floor(data.length / BARS));
+        const peaks = [];
+        for (let b = 0; b < BARS; b++) {
+          let p = 0;
+          for (let i = b * step, e = Math.min(data.length, i + step); i < e; i += 4) p = Math.max(p, Math.abs(data[i]));
+          peaks.push(p);
+        }
+        const max = Math.max(...peaks) || 1;
+        return { buffer, bars: peaks.map((p) => Math.sqrt(p / max)) };
+      })());
+      cache.get(id).catch(() => cache.delete(id));
+    }
+    return cache.get(id);
+  }
+
+  const barsHtml = (cls, hs) => `<span class="bars ${cls}">${hs.map((h, k) => `<i style="--h:${h.toFixed(3)};--k:${k}"></i>`).join('')}</span>`;
+  const IDLE = Array.from({ length: BARS }, (_, k) => 0.18 + 0.1 * Math.sin(k * 0.7));
+
+  function tile(item, n) {
+    return `<button type="button" class="snd-tile" data-id="${esc(item.id)}" style="--n:${n}" title="${esc(item.name)}">
+      ${item.user ? `<span class="x" data-trash="${esc(item.id)}" title="Move to Trash">${ICON.x}</span>` : ''}
+      <span class="wave loading">${barsHtml('lo', IDLE)}${barsHtml('hi', IDLE)}</span>
+      <span class="nm">${esc(item.name)}</span></button>`;
+  }
+
+  function render() {
+    const items = [...list.builtin, ...list.user];
+    $('snd-grid').innerHTML = items.map(tile).join('')
+      + `<button type="button" class="snd-tile none" data-id="" style="--n:${items.length}" title="No sound"><span class="glyph">${ICON.none}</span><span class="nm">None</span></button>`
+      // "Add" stretches over whatever the last row has left, so the grid ends square.
+      + `<button type="button" class="snd-tile add" data-add style="--n:${items.length + 1};grid-column:span ${4 - ((items.length + 1) % 4)}" title="Add your own sounds"><span class="glyph">${ICON.add}</span><span class="nm">Add your own</span></button>`;
+    for (const item of items) {
+      decode(item.id).then(({ bars }) => {
+        const w = $('snd-grid').querySelector(`.snd-tile[data-id="${CSS.escape(item.id)}"] .wave`);
+        if (!w) return;
+        w.classList.remove('loading');
+        w.innerHTML = barsHtml('lo', bars) + barsHtml('hi', bars);
+      }, () => {});
+    }
+    mark();
+  }
+
+  function nameOf(id) {
+    if (id === null) return 'None';
+    return [...list.builtin, ...list.user].find((x) => x.id === id)?.name || '';
+  }
+
+  // Selection, tab and the "· Glass" labels: cheap, so run on every settings push.
+  function mark() {
+    $('snd').dataset.ev = ev;
+    $('snd-seg').dataset.ev = ev;
+    $('snd-seg').querySelectorAll('button').forEach((b) => {
+      b.classList.toggle('on', b.dataset.ev === ev);
+      b.setAttribute('aria-selected', String(b.dataset.ev === ev));
+    });
+    $('ev-nm-done').textContent = nameOf(chosen.done);
+    $('ev-nm-attention').textContent = nameOf(chosen.attention);
+    const cur = chosen[ev] === null ? '' : chosen[ev];
+    $('snd-grid').querySelectorAll('.snd-tile[data-id]').forEach((t) => t.classList.toggle('on', t.dataset.id === cur));
+  }
+
+  function stop() {
+    if (!playing) return;
+    try { playing.src.stop(); } catch { /* ended */ }
+    $('snd-grid').querySelector('.snd-tile.playing')?.classList.remove('playing');
+    playing = null;
+  }
+
+  async function play(id, vol = volume) {
+    stop();
+    if (!id || vol <= 0) return;
+    let snd;
+    try { snd = await decode(id); } catch { return; }
+    const a = audio();
+    if (a.state === 'suspended') await a.resume();
+    const src = a.createBufferSource();
+    const gain = a.createGain();
+    gain.gain.value = vol;
+    src.buffer = snd.buffer;
+    src.connect(gain).connect(a.destination);
+    src.start();
+    const me = { id, src, start: a.currentTime, dur: snd.buffer.duration };
+    playing = me;
+    src.onended = () => { if (playing === me) stop(); };
+    const tick = () => {
+      if (playing !== me) return;
+      const t = $('snd-grid').querySelector(`.snd-tile[data-id="${CSS.escape(id)}"]`);
+      if (t) {
+        t.classList.add('playing');
+        t.style.setProperty('--prog', Math.min(1, (a.currentTime - me.start) / me.dur).toFixed(3));
+      }
+      requestAnimationFrame(tick);
+    };
+    tick();
+  }
+
+  async function reload() {
+    list = await window.hud.listSounds();
+    for (const k of [...cache.keys()]) if (k.startsWith('user:')) cache.delete(k);
+    render();
+  }
+
+  $('snd-seg').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-ev]');
+    if (!b || b.dataset.ev === ev) return;
+    ev = b.dataset.ev;
+    mark();
+    play(chosen[ev]);
+  });
+
+  $('snd-grid').addEventListener('click', async (e) => {
+    const trash = e.target.closest('[data-trash]');
+    if (trash) {
+      e.stopPropagation();
+      const id = trash.dataset.trash;
+      if (await window.hud.trashSound(id)) {
+        const next = { ...chosen };
+        for (const k of Object.keys(next)) if (next[k] === id) next[k] = undefined;
+        if (Object.values(next).includes(undefined)) {
+          window.hud.setSettings({ sounds: { done: next.done ?? 'glass', attention: next.attention ?? 'nudge' } });
+        }
+        reload();
+      }
+      return;
+    }
+    const t = e.target.closest('.snd-tile');
+    if (!t) return;
+    if (t.dataset.add !== undefined) {
+      holdOpen = true; // the picker is its own window; don't fold away behind it
+      try { if (await window.hud.pickSounds()) await reload(); } finally { holdOpen = false; }
+      return;
+    }
+    const id = t.dataset.id || null;
+    chosen = { ...chosen, [ev]: id };
+    mark();
+    window.hud.setSettings({ sounds: chosen });
+    if (id) play(id); else stop();
+  });
+
+  // Drop files on the sound section to add them.
+  const snd = $('snd');
+  let depth = 0;
+  const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+  snd.addEventListener('dragenter', (e) => { if (!hasFiles(e)) return; depth++; snd.classList.add('dropping'); });
+  snd.addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; snd.classList.remove('dropping'); } });
+  snd.addEventListener('drop', async (e) => {
+    e.preventDefault();
+    depth = 0;
+    snd.classList.remove('dropping');
+    if (e.dataTransfer?.files?.length && await window.hud.importSounds(e.dataTransfer.files)) reload();
+  });
+  // Anywhere else, a dropped file must not navigate the window away.
+  document.addEventListener('dragover', (e) => e.preventDefault());
+  document.addEventListener('drop', (e) => e.preventDefault());
+
+  $('open-sounds').addEventListener('click', () => window.hud.openFolder('sounds'));
+  window.hud.onSoundsChanged(() => { clearTimeout(reload.t); reload.t = setTimeout(reload, 250); });
+
+  return {
+    load: reload,
+    sync(s) {
+      chosen = { done: 'glass', attention: 'nudge', ...(s.sounds || {}) };
+      volume = s.doneSoundVolume ?? 0.7;
+      mark();
+    },
+    previewCurrent(vol) { play(chosen[ev], vol); },
+  };
+})();
+Sounds.load();
+
+$('done-sound').addEventListener('change', (e) => {
+  window.hud.setSettings({ doneSound: e.target.checked });
+  if (e.target.checked) Sounds.previewCurrent();
 });
 let volPreviewTimer = null;
 $('done-vol').addEventListener('input', (e) => {
@@ -1004,11 +1165,7 @@ $('done-vol').addEventListener('input', (e) => {
   setVolumeUI(v);
   window.hud.setSettings({ doneSoundVolume: v });
   clearTimeout(volPreviewTimer);
-  volPreviewTimer = setTimeout(() => window.hud.previewSound(v), 200);
-});
-$('done-sound-dir').addEventListener('click', async () => {
-  const dir = await window.hud.pickSoundDir();
-  if (dir) $('done-sound-dir-name').textContent = dir.split('/').filter(Boolean).pop();
+  volPreviewTimer = setTimeout(() => Sounds.previewCurrent(v), 180);
 });
 
 // Hotkey recorder: click the field, press the combo.
