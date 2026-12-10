@@ -231,3 +231,36 @@ function applyGeometry(g) {
   layout(jump);
 }
 
+// ---------- collapsed wings ----------
+
+// Left wing: the agents at work (their marks turn while they run). Right wing:
+// where things stand — a spinner, a count that needs you, or a check.
+function renderWings() {
+  const all = sessions();
+  const working = all.filter((s) => s.status === 'working');
+  const needs = all.filter((s) => s.status === 'needs-input');
+  const done = all.filter((s) => s.status === 'done');
+  const failed = all.filter((s) => s.status === 'failed' && isCurrent(s));
+  const active = [...needs, ...working];
+  let left = '';
+  let right = '';
+  if (active.length) {
+    const providers = [...new Set(active.map((s) => s.provider))].slice(0, 2);
+    left = `<span class="logos">${providers.map((p) =>
+      logoHtml(p, working.some((s) => s.provider === p) ? 'spinning' : '')).join('')}</span>`;
+  } else if (done.length) {
+    left = iconHtml(done[0]);
+  } else if (failed.length) {
+    left = iconHtml(failed[0]);
+  }
+  if (needs.length) right = `<span class="needs-input pulse"></span><span class="count needs-input">${needs.length}</span>`;
+  else if (working.length) right = `<span class="ring working"></span>${working.length > 1 ? `<span class="count working">${working.length}</span>` : ''}`;
+  else if (done.length) right = `<span class="check done"></span>${done.length > 1 ? `<span class="count done">${done.length}</span>` : ''}`;
+  else if (failed.length) right = `<span class="bang failed"></span>`;
+  $('wing-l').innerHTML = left;
+  $('wing-r').innerHTML = right;
+  const title = [needs.length && `${needs.length} need you`, working.length && `${working.length} working`,
+    done.length && `${done.length} done`].filter(Boolean).join(' · ');
+  island.title = mode === 'collapsed' ? title : '';
+}
+
