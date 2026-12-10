@@ -343,6 +343,20 @@ function pillHtml(s) {
   return `<span class="pill ${s.status}">${glyph(s.status)}${label}${elapsed}</span>`;
 }
 
+// Dev servers a thread is running: a live dot and the port, nothing else.
+// Two at most; the rest fold into "+n" until you ask for them.
+const ARROW_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg>';
+const openPorts = new Set(); // card keys showing every port
+function portsHtml(s) {
+  const list = s.ports || [];
+  if (!list.length) return '';
+  const shown = openPorts.has(s.key) ? list : list.slice(0, 2);
+  const chips = shown.map((p) =>
+    `<button type="button" class="port" data-port="${p.port}" title="open localhost:${p.port} · ${esc(p.cmd)}"><i></i><span>${p.port}</span>${ARROW_SVG}</button>`).join('');
+  const more = list.length - shown.length;
+  return `<span class="ports">${chips}${more ? `<button type="button" class="port more" data-more="${esc(s.key)}" title="${list.slice(2).map((p) => p.port).join(', ')}">+${more}</button>` : ''}</span>`;
+}
+
 // One thread, laid out like a row in T3's sidebar:
 //   [icon] owner/repo                     ◌ Working 3m
 //   Thread title
@@ -379,8 +393,7 @@ function cardHtml(s, i = 0) {
   if (s.note) meta.push(`<span class="ell note">${esc(s.note)}</span>`);
   if (s.branch) meta.push(`<span class="ell">⎇ ${esc(s.branch)}</span>`);
   if (s.model) meta.push(`<span class="ell">${esc(modelLabel(s.model))}</span>`);
-  const ports = (s.ports || []).map((p) =>
-    `<span class="port" data-port="${p.port}" title="Open http://localhost:${p.port} (${esc(p.cmd)})">:${p.port}</span>`).join('');
+  const ports = portsHtml(s);
   return `
     <div class="card${isCurrent(s) ? '' : ' settled'}" style="--i:${Math.min(i, 12)}" data-key="${esc(s.key)}" title="Open in T3 Code">
       <div class="r1">${iconHtml(s)}<span class="repo">${esc(s.projectLabel || 'No project')}</span>${pillHtml(s)}</div>
@@ -680,6 +693,12 @@ window.hud.onBlur(() => {
 
 $('list').addEventListener('click', (e) => {
   const chip = e.target.closest('.port');
+  if (chip?.dataset.more) {
+    e.stopPropagation();
+    openPorts.has(chip.dataset.more) ? openPorts.delete(chip.dataset.more) : openPorts.add(chip.dataset.more);
+    renderList();
+    return;
+  }
   if (chip) { e.stopPropagation(); window.hud.openPort(chip.dataset.port); return; }
   if (e.target.closest('#toggle-settled')) {
     showSettled = !showSettled;

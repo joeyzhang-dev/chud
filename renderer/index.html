@@ -405,12 +405,28 @@
   .card .r3 .meta { display: flex; align-items: center; gap: 5px; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; }
   .card .r3 .meta .ell { overflow: hidden; text-overflow: ellipsis; }
   .card .r3 .note { color: var(--fg2); }
+  /* dev-server chips: a live dot and the port; the arrow only shows when you reach for it */
+  .ports { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
   .port {
-    font-size: 10px; font-weight: 600; font-variant-numeric: tabular-nums;
-    color: var(--done); background: rgba(110,231,183,.1); border: 1px solid rgba(110,231,183,.22);
-    padding: 0 5px; border-radius: 5px; cursor: pointer; flex-shrink: 0;
+    display: inline-flex; align-items: center; gap: 5px; height: 18px; padding: 0 7px; margin: -2px 0;
+    border: 0; border-radius: 7px; background: rgba(255,255,255,.055); cursor: pointer;
+    color: var(--fg2); font: 600 11px -apple-system, sans-serif; font-variant-numeric: tabular-nums; letter-spacing: .1px;
+    transition: background .18s var(--ease), color .18s var(--ease), padding .25s var(--spring);
   }
-  .port:hover { background: rgba(110,231,183,.22); }
+  .port i {
+    width: 5px; height: 5px; border-radius: 50%; background: var(--done); flex-shrink: 0;
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--done) 18%, transparent), 0 0 6px color-mix(in srgb, var(--done) 55%, transparent);
+  }
+  .port svg {
+    width: 9px; height: 9px; margin-left: -9px; opacity: 0; transform: translate(-3px, 3px) scale(.7);
+    transition: opacity .18s var(--ease), transform .3s var(--spring), margin .25s var(--spring);
+  }
+  .port:hover { background: rgba(255,255,255,.1); color: var(--fg); }
+  .port:hover svg { margin-left: 0; opacity: 1; transform: none; }
+  .port:active { transform: scale(.95); }
+  .port:focus-visible { outline: 1.5px solid color-mix(in srgb, var(--working) 70%, transparent); outline-offset: 1px; }
+  .port.more { padding: 0 7px; color: var(--fg3); }
+  .port.more:hover { color: var(--fg); }
   .card.settled .title { color: var(--fg2); }
 
   /* List: one line per thread */

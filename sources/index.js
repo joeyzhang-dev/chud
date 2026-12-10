@@ -243,6 +243,9 @@ class SourceManager {
       const next = new Map();
       for (const r of rows) {
         if (!r.cwd || r.cwd === '/' || ignore.has(r.port)) continue;
+        // 49152+ is macOS's ephemeral range: agent helpers, language and MCP
+        // servers, not dev servers anyone wants a chip for.
+        if (r.port >= 49152) continue;
         // Credit the port to the deepest thread cwd that contains the server's cwd.
         let owner = null;
         for (const c of cwds) {
