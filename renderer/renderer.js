@@ -13,6 +13,9 @@ let geom = { edge: 'top', notch: { width: 185, height: 32 }, barH: 32, anchorX: 
 let mode = 'collapsed'; // collapsed | peek | open
 let keyboardMode = false; // opened by the hotkey: stays open until Esc / blur
 let showSettled = false;
+let density = 'compact'; // compact | cozy | comfortable: how much the resting island shows
+let rowStyle = 'detailed'; // detailed | list | grid: how threads look in the open island
+let orbState = 'solving'; // which thinking orb means "working"
 let sel = -1;
 
 const OPEN_W = 500;
@@ -25,12 +28,31 @@ const EDGE_GAP = 10; // keep the open island this far from the canvas sides
 const HOVER_OPEN_MS = 110;
 const LEAVE_CLOSE_MS = 320;
 
-const GLYPH = {
-  working: '<span class="ring"></span>',
-  'needs-input': '<span class="pulse"></span>',
-  failed: '<span class="bang"></span>',
-  done: '<span class="check"></span>',
-};
+// lucide circle-check / circle-alert (ISC), drawn on a 24-unit grid so the
+// mark is optically centred in its ring at any size.
+const CHECK_SVG = '<svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.75"/><path d="m8.25 12.25 2.5 2.5 5-5"/></svg>';
+const ALERT_SVG = '<svg class="bang" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.75"/><path d="M12 7.75v5"/><path d="M12 16.25h.01"/></svg>';
+
+const TINT = { working: '#7dd3fc', 'needs-input': '#fcd34d' };
+// Orb colours to pick from (Settings → Thinking orb); amber is left out
+// because it means "needs you".
+const ORB_COLORS = [
+  ['#7dd3fc', 'Sky'], ['#6ee7b7', 'Mint'], ['#bef264', 'Lime'], ['#f9a8d4', 'Pink'],
+  ['#c4b5fd', 'Violet'], ['#fca5a5', 'Coral'], ['#f4f4f5', 'White'],
+];
+const HEX = /^#[0-9a-f]{6}$/i;
+
+// Status marks. Live states get a thinking orb (your pick for working, a
+// listening orb for "needs you"); settled ones get a crisp icon.
+function glyph(status, px = 14) {
+  // Orbs are dot fields: below ~17px the dots smear, so they get a floor.
+  const orbPx = Math.max(px, 17);
+  if (status === 'working') return Orbs.html(orbState, orbPx, TINT.working);
+  if (status === 'needs-input') return Orbs.html('listening', orbPx, TINT['needs-input']);
+  if (status === 'failed') return ALERT_SVG;
+  if (status === 'done') return CHECK_SVG;
+  return '';
+}
 
 // T3's wording: approvals and questions read differently.
 function statusLabel(s) {
@@ -287,12 +309,23 @@ function renderWings() {
   } else if (failed.length) {
     left = iconHtml(failed[0]);
   }
-  if (needs.length) right = `<span class="needs-input pulse"></span><span class="count needs-input">${needs.length}</span>`;
-  else if (working.length) right = `<span class="ring working"></span>${working.length > 1 ? `<span class="count working">${working.length}</span>` : ''}`;
-  else if (done.length) right = `<span class="check done"></span>${done.length > 1 ? `<span class="count done">${done.length}</span>` : ''}`;
-  else if (failed.length) right = `<span class="bang failed"></span>`;
+  if (needs.length) right = `${glyph('needs-input', 20)}<span class="count needs-input">${needs.length}</span>`;
+  else if (working.length) right = `${glyph('working', 20)}${working.length > 1 ? `<span class="count working">${working.length}</span>` : ''}`;
+  else if (done.length) right = `<span class="done">${CHECK_SVG}</span>${done.length > 1 ? `<span class="count done">${done.length}</span>` : ''}`;
+  else if (failed.length) right = `<span class="failed">${ALERT_SVG}</span>`;
+  // Cozy / Comfortable with nothing live: label the bar so the rows below it
+  // don't hang under an empty strip.
+  const open = all.filter(isCurrent).length;
+  if (!left && !right && density !== 'compact' && open) left = `<span class="rest-label">${open} open</span>`;
   $('wing-l').innerHTML = left;
   $('wing-r').innerHTML = right;
+  // The header's own orb: thinking while anything runs, breathing otherwise.
+  const live = working.length + needs.length;
+  const want = live ? `${orbState}:live` : 'breathing:idle';
+  if ($('brand-orb').dataset.want !== want) {
+    $('brand-orb').dataset.want = want;
+    $('brand-orb').innerHTML = live ? Orbs.html(orbState, 18, '#f4f4f5') : Orbs.html('breathing', 18, '#71717a');
+  }
   const title = [needs.length && `${needs.length} need you`, working.length && `${working.length} working`,
     done.length && `${done.length} done`].filter(Boolean).join(' · ');
   island.title = mode === 'collapsed' ? title : '';
@@ -303,7 +336,8 @@ function renderWings() {
 function pillHtml(s) {
   if (s.status === 'idle') return `<span class="pill idle">${timeAgo(s.lastActivity)}</span>`;
   const elapsed = s.status === 'working' && s.startedAt ? `<span class="idle">${timeAgo(s.startedAt)}</span>` : '';
-  return `<span class="pill ${s.status}">${GLYPH[s.status] || ''}${statusLabel(s)}${elapsed}</span>`;
+  const label = s.status === 'working' ? `<span class="shimmer">${statusLabel(s)}</span>` : statusLabel(s);
+  return `<span class="pill ${s.status}">${glyph(s.status)}${label}${elapsed}</span>`;
 }
 
 // One thread, laid out like a row in T3's sidebar:
@@ -517,7 +551,7 @@ function nextPeek() {
   const cls = e.kind === 'finished' ? 'done' : e.kind;
   $('peek-icon').innerHTML = iconHtml(c, true);
   $('peek-title').textContent = c.title;
-  $('peek-sub').innerHTML = `<span class="${cls}">${GLYPH[cls] || ''}</span><span class="lbl ${cls}">${label}</span>`
+  $('peek-sub').innerHTML = `<span class="${cls}">${glyph(cls)}</span><span class="lbl ${cls}">${label}</span>`
     + `<span class="repo">· ${esc(c.projectLabel || 'No project')}</span>`;
   $('peek-logo').innerHTML = logoHtml(c.provider, 'peek-logo');
   setMode('peek');

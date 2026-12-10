@@ -179,6 +179,128 @@
   .done { color: var(--done); }
   .failed { color: var(--failed); }
   .idle { color: var(--fg3); }
+  /* thinking orbs (canvas, painted by orbs.js) */
+  .orb { display: block; flex-shrink: 0; }
+  #brand-orb { display: flex; margin-right: 1px; }
+  .pill .orb { margin: -3px -1px -3px -2px; }
+  /* "Working" shimmers like a model thinking: a soft highlight sweeps the label */
+  .shimmer {
+    background: linear-gradient(100deg, var(--working) 30%, #f0f9ff 48%, var(--working) 66%) 0 0 / 260% 100%;
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    animation: shimmer 2.4s cubic-bezier(.45, 0, .55, 1) infinite;
+  }
+  @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -60% 0; } }
+  @media (prefers-reduced-motion: reduce) { .shimmer { animation: none; color: var(--working); background: none; } }
+
+  .orbpick { display: grid; grid-template-columns: repeat(9, 1fr); gap: 4px; }
+  .orb-pick {
+    display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 9px 0 7px;
+    border: 0; border-radius: 12px; background: rgba(255,255,255,.045); cursor: pointer;
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.05);
+    color: var(--fg3); font: 550 9px -apple-system, sans-serif; text-transform: capitalize;
+    transition: background .2s var(--ease), box-shadow .25s var(--ease), color .2s var(--ease), transform .2s var(--ease);
+  }
+  .orb-pick:hover { background: rgba(255,255,255,.08); color: var(--fg2); }
+  .orb-pick:active { transform: scale(.95); }
+  .orb-pick.on { color: var(--fg); background: color-mix(in srgb, var(--working) 8%, transparent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--working) 70%, transparent); }
+
+  /* orb colour: swatches + a custom picker */
+  .orbtint { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 0 2px; }
+  .tint {
+    position: relative; width: 22px; height: 22px; border: 0; padding: 0; border-radius: 50%; cursor: pointer;
+    background: var(--c); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12);
+    transition: transform .2s var(--ease), box-shadow .25s var(--ease);
+  }
+  .tint:hover { transform: scale(1.08); }
+  .tint:active { transform: scale(.94); }
+  .tint.on { box-shadow: 0 0 0 2px var(--bg, #0b0b0d), 0 0 0 3.5px var(--c); }
+  /* RGB mode: a slowly turning spectrum */
+  .tint.rgb { overflow: hidden; background: #000; }
+  .tint.rgb::before {
+    content: ""; position: absolute; inset: 0; border-radius: 50%;
+    background: conic-gradient(#fca5a5, #fcd34d, #bef264, #6ee7b7, #7dd3fc, #c4b5fd, #f9a8d4, #fca5a5);
+    animation: spin 3s linear infinite;
+  }
+  .tint.rgb.on { box-shadow: 0 0 0 2px var(--bg, #0b0b0d), 0 0 0 3.5px var(--working); }
+  /* custom: a quiet "+" until you pick a colour, then that colour */
+  .tint.custom {
+    display: grid; place-items: center; color: var(--fg2);
+    background: var(--c, transparent); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.18);
+  }
+  .tint.custom svg { width: 11px; height: 11px; transition: transform .35s var(--spring), opacity .2s var(--ease); }
+  .tint.custom.on svg { opacity: 0; transform: scale(.4); }
+  .tint.custom[aria-expanded="true"] svg { transform: rotate(45deg); }
+  .tint.custom.on[aria-expanded="true"] svg { opacity: 1; transform: rotate(45deg); color: #000; }
+  .tint.custom.on { box-shadow: 0 0 0 2px var(--bg, #0b0b0d), 0 0 0 3.5px var(--c); }
+
+  /* RGB mode drives --working from an animated hue */
+  @property --hue { syntax: '<number>'; inherits: true; initial-value: 200; }
+  :root.rgb-mode { --working: hsl(var(--hue) 90% 74%); animation: rgb-hue 6s linear infinite; }
+  @keyframes rgb-hue { from { --hue: 0; } to { --hue: 360; } }
+
+  /* custom colour picker (colorpicker.js), unfolding under the swatches */
+  .picker-wrap {
+    display: grid; grid-template-rows: 0fr; opacity: 0; margin-top: 0;
+    transition: grid-template-rows .5s var(--ease), opacity .25s var(--ease), margin-top .5s var(--ease), filter .3s var(--ease);
+    filter: blur(4px);
+  }
+  .picker-wrap.open { grid-template-rows: 1fr; opacity: 1; margin-top: 12px; filter: none; }
+  .picker-clip { overflow: hidden; min-height: 0; }
+  .picker {
+    padding: 10px; border-radius: var(--r-inner); background: rgba(255,255,255,.045);
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.05);
+  }
+  .cp-sv {
+    position: relative; height: 122px; border-radius: 10px; cursor: crosshair; touch-action: none;
+    background: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, var(--cp-hue, #f00));
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.06);
+  }
+  .cp-sv-thumb, .cp-hue-thumb {
+    position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; pointer-events: none;
+    background: var(--c); border: 2.5px solid #fff;
+    box-shadow: 0 2px 6px rgba(0,0,0,.45), inset 0 0 0 1px rgba(0,0,0,.12);
+    transition: transform .25s var(--spring);
+  }
+  .cp-sv.dragging .cp-sv-thumb, .cp-hue.dragging .cp-hue-thumb { transform: scale(1.2); }
+  .cp-hue {
+    position: relative; height: 12px; margin-top: 12px; border-radius: 6px; cursor: pointer; touch-action: none;
+    background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+  }
+  .cp-hue-thumb { top: 50%; }
+  .cp-row { display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; }
+  .cp-preview {
+    width: 30px; height: 30px; border-radius: 9px; flex-shrink: 0; display: grid; place-items: center;
+    background: #000; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cp) 35%, transparent), 0 0 14px color-mix(in srgb, var(--cp) 18%, transparent);
+  }
+  .cp-modes { display: flex; gap: 1px; padding: 2px; border-radius: 9px; background: rgba(255,255,255,.07); flex-shrink: 0; height: 30px; align-items: center; }
+  .cp-modes button {
+    border: 0; background: transparent; color: var(--fg3); cursor: pointer; height: 26px;
+    font: 650 9.5px -apple-system, sans-serif; letter-spacing: .5px; padding: 0 8px; border-radius: 7px;
+    transition: background .2s var(--ease), color .2s var(--ease);
+  }
+  .cp-modes button:hover { color: var(--fg); }
+  .cp-modes button.on { background: rgba(255,255,255,.14); color: var(--fg); }
+  .cp-fields { display: flex; gap: 5px; flex: 1; min-width: 0; }
+  .cp-f { flex: 1; min-width: 0; position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+  .cp-f input {
+    width: 100%; height: 30px; text-align: center; outline: none;
+    background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.07); border-radius: 8px;
+    color: var(--fg); font: 600 11.5px ui-monospace, "SF Mono", Menlo, monospace; font-variant-numeric: tabular-nums;
+    transition: border-color .2s var(--ease), background .2s var(--ease);
+  }
+  .cp-f input:focus { border-color: color-mix(in srgb, var(--cp) 65%, transparent); background: rgba(255,255,255,.1); }
+  .cp-f span { font: 650 8.5px -apple-system, sans-serif; color: var(--fg3); letter-spacing: .6px; }
+  .cp-f.wide span { position: absolute; left: 10px; top: 15px; transform: translateY(-50%); font: 600 11.5px ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: 0; }
+  .cp-f.wide input { text-align: left; padding-left: 22px; text-transform: uppercase; letter-spacing: .6px; }
+  .cp-drop {
+    width: 30px; height: 30px; border-radius: 50%; border: 0; flex-shrink: 0; cursor: pointer;
+    display: grid; place-items: center; background: rgba(255,255,255,.07); color: var(--fg2);
+    transition: background .2s var(--ease), color .2s var(--ease), transform .2s var(--ease);
+  }
+  .cp-drop:hover { background: rgba(255,255,255,.12); color: var(--fg); }
+  .cp-drop:active { transform: scale(.92); }
+  .cp-drop svg { width: 14px; height: 14px; }
+
   .count { font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; }
 
   /* project icons (favicon / monogram / emoji / lucide), like T3's sidebar */
