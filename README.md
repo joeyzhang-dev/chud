@@ -44,7 +44,7 @@ macos 13+. unsigned for now, so right click → open the first time.
 
 ## make it yours
 
-3 resting styles, 3 layouts, 9 orbs, any color, rgb mode, themes.
+3 resting styles, 3 layouts, 9 orbs, any color, rgb mode, themes, alert sounds (or drop in your own).
 build your own [source](docs/sources.md), [plugin](docs/plugins.md) or [theme](docs/themes.md).
 
 <p align="center"><sub>mit · orbs by <a href="https://github.com/Jakubantalik/Libraries.dev">thinking-orbs</a> · marks via <a href="https://github.com/pingdotgg/t3code">t3 code</a> · icons by <a href="https://lucide.dev">lucide</a></sub></p>
