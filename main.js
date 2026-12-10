@@ -141,3 +141,50 @@ async function remeasure() {
   placeOn(targetDisplay());
 }
 
+// ---------- drag to dock ----------
+
+// The edge nearest the cursor, and how far along it. Near the notch (or the
+// top centre of a screen without one) the dock snaps back into the notch.
+function dockAtCursor() {
+  const pt = screen.getCursorScreenPoint();
+  const d = screen.getDisplayNearestPoint(pt);
+  const b = d.bounds;
+  const dist = { top: pt.y - b.y, bottom: b.y + b.height - pt.y, left: pt.x - b.x, right: b.x + b.width - pt.x };
+  const edge = Object.keys(dist).reduce((a, k) => (dist[k] < dist[a] ? k : a), 'top');
+  if (edge === 'top') {
+    const notch = notchFor(d, screens);
+    const cx = notch ? b.x + notch.x + notch.width / 2 : b.x + b.width / 2;
+    if (Math.abs(pt.x - cx) < NOTCH_SNAP_PX) return { display: d, dock: { edge: 'top', notch: true } };
+  }
+  const area = edge === 'top' ? b : d.workArea;
+  const horizontal = edge === 'top' || edge === 'bottom';
+  const len = horizontal ? area.width : area.height;
+  const raw = horizontal ? (pt.x - area.x) / len : (pt.y - area.y) / len;
+  const m = CORNER_PX / len;
+  const pos = Math.round(Math.min(Math.max(raw, m), 1 - m) * 1000) / 1000;
+  return { display: d, dock: { edge, pos } };
+}
+
+function dragStart() {
+  if (dragTimer) return;
+  let last = '';
+  dragTimer = setInterval(() => {
+    const { display, dock } = dockAtCursor();
+    const k = `${display.id}:${JSON.stringify(dock)}`;
+    if (k === last) return;
+    last = k;
+    dragDock = { display, dock };
+    placeOn(display, dock);
+  }, 8);
+}
+
+function dragEnd() {
+  if (!dragTimer) return;
+  clearInterval(dragTimer);
+  dragTimer = null;
+  if (!dragDock) return;
+  const { dock } = dragDock;
+  dragDock = null;
+  updateSettings({ dock: dock.notch ? null : dock });
+}
+
