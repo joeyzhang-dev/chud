@@ -412,3 +412,66 @@ function collapse() {
   if (peekQueue.length) setTimeout(nextPeek, 350);
 }
 
+// ---------- drag to dock ----------
+//
+// Press and drag the island anywhere: it sticks to the nearest screen edge as
+// you move (the main process follows the cursor and moves the window), and
+// stays where you let go. Near the notch it snaps back into it.
+
+let press = null; // { x, y, id }
+let dragging = false;
+let swallowClick = false;
+const NO_DRAG = '.card, .icon-btn, .port, input, button, #settings, #toggle-settled';
+
+island.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0 || e.target.closest(NO_DRAG)) return;
+  // When open, only the header bar is a handle; the list scrolls and clicks.
+  if (mode === 'open' && !e.target.closest('.bar')) return;
+  press = { x: e.screenX, y: e.screenY, id: e.pointerId };
+  island.setPointerCapture(e.pointerId);
+  island.classList.add('pressed');
+});
+
+island.addEventListener('pointermove', (e) => {
+  if (!press || dragging) return;
+  if (Math.hypot(e.screenX - press.x, e.screenY - press.y) < 5) return;
+  dragging = true;
+  clearTimeout(hoverTimer);
+  clearTimeout(leaveTimer);
+  clearTimeout(peekTimer);
+  keyboardMode = false;
+  island.classList.remove('pressed');
+  island.classList.add('dragging');
+  setMode('collapsed');
+  window.hud.dragStart();
+});
+
+function endPress() {
+  if (!press) return;
+  press = null;
+  island.classList.remove('pressed');
+  if (!dragging) return;
+  dragging = false;
+  swallowClick = true;
+  setTimeout(() => { swallowClick = false; }, 60);
+  island.classList.remove('dragging');
+  window.hud.dragEnd();
+  layout();
+}
+island.addEventListener('pointerup', endPress);
+island.addEventListener('pointercancel', endPress);
+island.addEventListener('lostpointercapture', endPress);
+island.addEventListener('click', (e) => {
+  if (swallowClick) { e.stopPropagation(); e.preventDefault(); return; }
+  // A click on the collapsed island opens it straight away.
+  if (mode === 'collapsed' && !e.target.closest(NO_DRAG)) { clearTimeout(hoverTimer); setMode('open'); }
+}, true);
+
+// With click-through on, the window still receives forwarded mouse moves.
+document.addEventListener('mousemove', (e) => setHover(insideIsland(e.clientX, e.clientY)));
+document.addEventListener('mouseleave', () => setHover(false));
+window.hud.onBlur(() => {
+  if (dragging) endPress();
+  if (keyboardMode && !hovering) collapse();
+});
+
