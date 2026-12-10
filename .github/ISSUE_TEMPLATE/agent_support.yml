@@ -1,0 +1,52 @@
+name: Agent support
+description: Ask chud to show threads from another AI coding-agent tool.
+title: "Support <tool name>"
+labels: ["source", "enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        chud reads each tool through a *source* (one file in `sources/`, see [docs/sources.md](https://github.com/joeyzhang-dev/chud/blob/main/docs/sources.md)).
+        The more you can tell us about where the tool keeps its sessions, the faster a source can be written.
+  - type: input
+    id: name
+    attributes:
+      label: Tool name
+      placeholder: e.g. Gemini CLI
+    validations:
+      required: true
+  - type: input
+    id: link
+    attributes:
+      label: Link
+      description: Homepage, docs or repository of the tool.
+      placeholder: https://
+    validations:
+      required: true
+  - type: textarea
+    id: storage
+    attributes:
+      label: Where does it store sessions?
+      description: |
+        Paths, file formats, a local API / socket, a database, or "don't know".
+        If you can, include a redacted sample of a session file.
+      placeholder: |
+        ~/.tool/sessions/<id>.jsonl, one JSON event per line; turn end is a {"type":"done"} event …
+    validations:
+      required: true
+  - type: textarea
+    id: status
+    attributes:
+      label: How can you tell what a session is doing?
+      description: How does the tool show that a session is working, waiting for input / approval, done, or failed?
+  - type: textarea
+    id: open
+    attributes:
+      label: How do you open a session?
+      description: A URL scheme, CLI command or app that chud could use to jump to a thread when you click it.
+  - type: checkboxes
+    id: contribute
+    attributes:
+      label: Contributing
+      options:
+        - label: I'd be willing to write or test the source for this tool.

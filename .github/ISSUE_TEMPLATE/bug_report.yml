@@ -1,0 +1,71 @@
+name: Bug report
+description: Something in chud is broken or behaves unexpectedly.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Please search [existing issues](https://github.com/joeyzhang-dev/chud/issues) first.
+        Security problems go through [private reporting](https://github.com/joeyzhang-dev/chud/security/advisories/new) instead.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you see, and what did you expect to see instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Start a Claude Code session in …
+        2. Hover the island …
+        3. …
+    validations:
+      required: true
+  - type: input
+    id: chud-version
+    attributes:
+      label: chud version
+      description: From the release you installed, or the commit if you run from source (`git rev-parse --short HEAD`).
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How do you run chud?
+      options:
+        - Release .dmg / .zip
+        - Homebrew
+        - From source (npm start)
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version and Mac
+      placeholder: macOS 26.1, MacBook Pro 14" (M3), plus an external display
+    validations:
+      required: true
+  - type: checkboxes
+    id: sources
+    attributes:
+      label: Which agent tools are involved?
+      options:
+        - label: T3 Code
+        - label: Claude Code
+        - label: Codex
+        - label: Other / not source-related
+  - type: textarea
+    id: plugins
+    attributes:
+      label: Plugins and themes
+      description: List any community plugins or themes you have enabled (try reproducing without them, if you can).
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs and screenshots
+      description: Terminal output from `npm start`, screenshots or a short recording. Remove anything private (paths, thread titles, tokens).
+      render: text
