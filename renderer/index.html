@@ -226,6 +226,13 @@
     opacity: 1; transform: none; filter: none;
     transition: opacity .26s var(--ease) .06s, transform .45s var(--ease) .04s, filter .26s var(--ease) .06s;
   }
+  /* list ↔ settings */
+  #listview, #settings { transition: opacity .12s var(--ease), transform .16s var(--ease), filter .12s var(--ease); }
+  .view-out { opacity: 0; transform: translateY(calc(var(--enter-y) * -0.7)) scale(.985); filter: blur(4px); }
+  #settings.view-in > * { animation: view-in .56s var(--ease) both; animation-delay: calc(30ms + var(--i, 0) * 30ms); }
+  @keyframes view-in { from { opacity: 0; transform: translateY(calc(var(--enter-y) * 1.7)) scale(.985); filter: blur(5px); } }
+  @media (prefers-reduced-motion: reduce) { #settings.view-in > *, #island.entering .card { animation: none; } }
+
   /* rows cascade in when the island opens */
   #island.entering .card { animation: row-in .5s var(--ease) both; animation-delay: calc(90ms + var(--i, 0) * 24ms); }
   @keyframes row-in { from { opacity: 0; transform: translateY(calc(var(--enter-y) * 1.4)); filter: blur(3px); } }

@@ -98,12 +98,21 @@ const countBy = (st) => sessions().filter((s) => s.status === st).length;
 // that changes its mind bends the motion instead of restarting it — that's
 // what makes Dynamic-Island motion feel physical.
 
+// Each property gets its own spring (k = stiffness, c = damping), so the
+// shape doesn't scale uniformly: opening, the width leads and the height drops
+// in a beat later with a touch of bounce; closing, the height tucks up first
+// and the width follows. That stagger is most of the Dynamic Island feel.
+const sp = (k, c) => ({ k, c });
+const springs = (w, h, pos, r) => ({ w, h, cx: pos, cy: pos, r });
 const SPRING = {
-  open: { k: 330, c: 29 }, // unfolds with a touch of overshoot
-  peek: { k: 290, c: 23 }, // drops out with a little bounce
-  close: { k: 430, c: 41 }, // tucks away quickly, no wobble
-  drag: { k: 700, c: 52 },
+  open: springs(sp(420, 33), sp(250, 23), sp(380, 36), sp(300, 30)),
+  peek: springs(sp(380, 28), sp(270, 21), sp(380, 36), sp(300, 28)),
+  close: springs(sp(320, 34), sp(520, 45), sp(420, 40), sp(420, 40)),
+  // settings ↔ list: a softer morph between two open shapes
+  morph: springs(sp(300, 30), sp(230, 26), sp(300, 30), sp(300, 30)),
+  drag: springs(sp(700, 52), sp(700, 52), sp(700, 52), sp(700, 52)),
 };
+let morphing = false;
 const KEYS = ['w', 'h', 'cx', 'cy', 'r'];
 const anim = Object.fromEntries(KEYS.map((k) => [k, { x: 0, v: 0, t: 0 }]));
 let animReady = false;
@@ -130,8 +139,9 @@ function step(now) {
   let moving = false;
   for (const k of KEYS) {
     const s = anim[k];
+    const { k: stiff, c: damp } = springCfg[k];
     for (let i = 0; i < n; i++) {
-      const a = -springCfg.k * (s.x - s.t) - springCfg.c * s.v;
+      const a = -stiff * (s.x - s.t) - damp * s.v;
       s.v += a * h;
       s.x += s.v * h;
     }
