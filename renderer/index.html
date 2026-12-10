@@ -457,41 +457,232 @@
   #conn.hidden { display: none; }
 
   /* ---------- settings ---------- */
-  #settings { padding: 2px 9px 4px; }
+  #settings {
+    padding: 0 0 14px; max-height: 452px; overflow-y: auto;
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent);
+  }
+  #settings::-webkit-scrollbar { width: 0; }
   #settings.hidden, #listview.hidden { display: none; }
-  #settings label {
-    display: flex; align-items: center; gap: 8px; color: var(--fg2); font-size: 11px; margin-top: 8px;
+  .sect {
+    color: var(--fg3); font-size: 10px; font-weight: 650; letter-spacing: .7px; text-transform: uppercase;
+    padding: 14px var(--X) 7px;
   }
-  #settings label span.lbl { flex: 0 0 116px; }
-  #settings input[type=range] {
-    flex: 1; -webkit-appearance: none; height: 3px; background: rgba(255,255,255,.16);
-    border-radius: 2px; outline: none;
+  .sect:first-child { padding-top: 4px; }
+  .sect-sub { text-transform: none; letter-spacing: 0; font-weight: 450; color: var(--fg3); opacity: .75; margin-left: 4px; }
+  .rest-label { color: var(--fg2); font-size: 11.5px; font-weight: 550; font-variant-numeric: tabular-nums; }
+
+  /* style picker: three cards, each a live miniature of the island */
+  .styles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+  .style-card {
+    border: 0; background: rgba(255,255,255,.045); border-radius: var(--r-inner); padding: 5px 5px 10px;
+    color: var(--fg2); cursor: pointer; text-align: left; font-family: inherit;
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.06);
+    transition: background .25s var(--ease), box-shadow .3s var(--ease), color .25s var(--ease), transform .25s var(--ease);
   }
-  #settings input[type=range]::-webkit-slider-thumb {
-    -webkit-appearance: none; width: 12px; height: 12px; border-radius: 50%; background: #d4d4d8; cursor: pointer;
+  .style-card:hover { background: rgba(255,255,255,.075); color: var(--fg); }
+  .style-card:active { transform: scale(.975); }
+  .style-card.on {
+    background: rgba(255,255,255,.08); color: var(--fg);
+    box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.82), 0 10px 26px rgba(125,211,252,.10);
   }
-  #settings .val { flex: 0 0 34px; text-align: right; color: var(--fg3); font-variant-numeric: tabular-nums; }
-  #settings input[type=checkbox] { accent-color: #38bdf8; }
-  #settings input[type=text] {
-    flex: 1; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.1); border-radius: 7px;
-    color: var(--fg); font: 11px -apple-system, sans-serif; padding: 4px 8px; outline: none;
-    cursor: pointer; text-align: center;
+  .st-name { font-size: 12px; font-weight: 650; margin: 9px 7px 1px; color: inherit; }
+  .st-sub { font-size: 10.5px; color: var(--fg3); margin: 0 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .pv {
+    position: relative; height: 84px; border-radius: calc(var(--r-inner) - 5px); overflow: hidden;
+    background: radial-gradient(130% 150% at 15% 0%, #56679f 0%, #2a3150 48%, #161925 100%);
   }
-  #settings input.pathbox { text-align: left; text-overflow: ellipsis; }
-  #settings input[type=text]:focus { border-color: rgba(125,211,252,.6); background: rgba(125,211,252,.08); cursor: default; }
-  #settings .hint { color: var(--fg3); font-size: 10px; margin-top: 8px; }
-  #settings .hint.error { color: var(--failed); }
-  #settings .toggle { border-top: 0; padding: 8px 0 0; }
+  .pv::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 11px; background: rgba(255,255,255,.07); }
+  .pv-island {
+    position: absolute; top: 0; left: 50%; transform: translateX(-50%) scale(1); transform-origin: 50% 0;
+    background: #000; border-radius: 0 0 8px 8px; padding-bottom: 1px;
+    transition: transform .55s var(--spring), box-shadow .4s var(--ease);
+  }
+  .style-card:hover .pv-island, .style-card.on .pv-island { transform: translateX(-50%) scale(1.07); }
+  .style-card.on .pv-island { box-shadow: 0 6px 16px rgba(0,0,0,.45); }
+  .pv-bar { display: flex; align-items: center; height: 16px; padding: 0 8px; gap: 3px; }
+  .pv-bar .cam { flex: 0 0 44px; }
+  .pv-bar .l, .pv-bar .r { flex: 1; display: flex; align-items: center; gap: 2px; }
+  .pv-bar .r { justify-content: flex-end; }
+  .pv-logo { width: 8px; height: 8px; display: block; color: #fff; }
+  .pv-logo svg { width: 100%; height: 100%; display: block; }
+  .pv-logo.spin svg { animation: spin 3.2s linear infinite; }
+  .pv-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--needs); animation: pulse 1s ease-in-out infinite; }
+  .pv-row { display: flex; align-items: center; gap: 5px; height: 16px; padding: 0 8px; }
+  .pv-row .ic { width: 8px; height: 8px; border-radius: 2.2px; background: #d4d4d8; flex-shrink: 0; }
+  .pv-row .ic.b { background: #7dd3fc; }
+  .pv-row .ln { height: 4px; border-radius: 2px; background: rgba(255,255,255,.55); flex: 0 0 auto; }
+  .pv-row .gap { flex: 1; }
+  .pv-row .st { height: 4px; width: 13px; border-radius: 2px; }
+  .pv-row .st.needs { background: var(--needs); }
+  .pv-row .st.work { background: var(--working); }
+  .pv-row .mini-ring {
+    width: 7px; height: 7px; border-radius: 50%; color: var(--working);
+    background: conic-gradient(currentColor 0 72%, transparent 72% 100%);
+    -webkit-mask: radial-gradient(circle, transparent 2px, #000 2.5px); animation: spin .85s linear infinite;
+  }
+  /* thread-layout previews: a slice of the open island */
+  .pv-panel {
+    position: absolute; left: 12px; right: 12px; top: 12px; bottom: -8px; background: #000;
+    border-radius: 9px; padding: 7px 7px 0; display: flex; flex-direction: column; gap: 5px;
+    transition: transform .55s var(--spring);
+  }
+  .style-card:hover .pv-panel, .style-card.on .pv-panel { transform: translateY(-3px); }
+  .pv-d { display: flex; flex-direction: column; gap: 3px; padding: 2px 3px; }
+  .pv-d .r { display: flex; align-items: center; gap: 3px; }
+  .pv-l { display: flex; align-items: center; gap: 4px; height: 9px; padding: 0 3px; }
+  .pv-g { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+  .pv-g .tl { background: rgba(255,255,255,.07); border-radius: 5px; padding: 5px; display: flex; flex-direction: column; gap: 3px; }
+  .pv-panel .ic { width: 6px; height: 6px; border-radius: 1.8px; background: #d4d4d8; flex-shrink: 0; }
+  .pv-panel .ic.b { background: #7dd3fc; }
+  .pv-panel .ic.lg { width: 9px; height: 9px; border-radius: 2.6px; }
+  .pv-panel .ln { height: 3px; border-radius: 2px; background: rgba(255,255,255,.6); }
+  .pv-panel .ln.dim { background: rgba(255,255,255,.25); }
+  .pv-panel .gap { flex: 1; }
+  .pv-panel .st { height: 3px; width: 10px; border-radius: 2px; flex-shrink: 0; }
+  .pv-panel .st.needs { background: var(--needs); }
+  .pv-panel .st.work { background: var(--working); }
+  .pv-panel .st.done { background: var(--done); }
+  .pv-panel .lg-dot { width: 5px; height: 5px; border-radius: 50%; background: #d97757; flex-shrink: 0; }
+  .style-card .pv-panel > * { opacity: .6; transition: opacity .35s var(--ease); }
+  .style-card:hover .pv-panel > *, .style-card.on .pv-panel > * { opacity: 1; }
+
+  .pv-compact .pv-island { width: 100px; }
+  .pv-cozy .pv-island { width: 128px; border-radius: 0 0 11px 11px; }
+  .pv-cozy .pv-row { height: 19px; }
+  .pv-comfortable .pv-island { width: 134px; border-radius: 0 0 11px 11px; }
+  /* rows breathe in, one after another, while the card is hovered or picked */
+  .style-card .pv-row { opacity: .55; transition: opacity .35s var(--ease); }
+  .style-card:hover .pv-row, .style-card.on .pv-row { opacity: 1; }
+  .style-card:hover .pv-row:nth-child(3), .style-card.on .pv-row:nth-child(3) { transition-delay: .05s; }
+  .style-card:hover .pv-row:nth-child(4), .style-card.on .pv-row:nth-child(4) { transition-delay: .1s; }
+
+  /* grouped rows, like macOS / iOS settings */
+  .group { background: rgba(255,255,255,.045); border-radius: var(--r-inner); box-shadow: inset 0 0 0 1px rgba(255,255,255,.05); overflow: hidden; }
+  .row {
+    display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 8px var(--X);
+    width: 100%; border: 0; background: transparent; color: var(--fg); font-family: inherit; text-align: left;
+  }
+  .row + .row, .row + #sound-list, #sound-list + .row { box-shadow: inset 0 1px 0 rgba(255,255,255,.06); }
+  .rl { flex: 1; min-width: 0; }
+  .rt { font-size: 12.5px; font-weight: 520; color: var(--fg); }
+  .rs { font-size: 10.5px; color: var(--fg3); margin-top: 1px; }
+  button.row { cursor: pointer; transition: background .15s var(--ease); }
+  button.row:hover { background: rgba(255,255,255,.04); }
+  .row .chev { color: var(--fg3); font-size: 11px; transition: transform .3s var(--ease); }
+  .row.expanded .chev { transform: rotate(90deg); }
+
+  /* switches */
+  .switch { position: relative; width: 34px; height: 20px; flex-shrink: 0; cursor: pointer; }
+  .switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+  .switch span {
+    position: absolute; inset: 0; border-radius: 10px; background: rgba(255,255,255,.16);
+    transition: background .25s var(--ease);
+  }
+  .switch span::after {
+    content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
+    background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.35);
+    transition: transform .35s var(--spring);
+  }
+  .switch input:checked + span { background: #34c759; }
+  .switch input:checked + span::after { transform: translateX(14px); }
+  .switch input:focus-visible + span { box-shadow: 0 0 0 2px rgba(125,211,252,.6); }
+
+  /* slider with a filled track */
+  .slider {
+    flex: 1; -webkit-appearance: none; height: 4px; border-radius: 2px; outline: none; cursor: pointer;
+    background: linear-gradient(to right, #fff var(--p, 100%), rgba(255,255,255,.16) var(--p, 100%));
+  }
+  .slider::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #fff;
+    box-shadow: 0 1px 4px rgba(0,0,0,.4); transition: transform .2s var(--spring);
+  }
+  .slider:active::-webkit-slider-thumb { transform: scale(1.12); }
+  .vol-ic { width: 15px; height: 15px; color: var(--fg3); flex-shrink: 0; }
+  .val { flex: 0 0 34px; text-align: right; color: var(--fg3); font-size: 11px; font-variant-numeric: tabular-nums; }
+
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px; max-width: 190px; cursor: pointer;
+    background: rgba(255,255,255,.08); border: 0; border-radius: 8px; padding: 5px 9px;
+    color: var(--fg); font: 550 11.5px -apple-system, sans-serif;
+    transition: background .15s var(--ease);
+  }
+  .chip:hover { background: rgba(255,255,255,.13); }
+  .chip svg { width: 13px; height: 13px; flex-shrink: 0; color: var(--fg2); }
+  .chip .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* hotkeys as keycaps */
+  .keys {
+    display: inline-flex; align-items: center; gap: 3px; cursor: pointer; outline: none;
+    padding: 3px; border-radius: 9px; transition: background .15s var(--ease), box-shadow .2s var(--ease);
+  }
+  .keys:hover { background: rgba(255,255,255,.06); }
+  .keys:focus { background: rgba(125,211,252,.1); box-shadow: inset 0 0 0 1px rgba(125,211,252,.55); }
+  .keys kbd {
+    min-width: 22px; height: 22px; padding: 0 6px; display: grid; place-items: center;
+    font: 600 11px -apple-system, sans-serif; color: var(--fg);
+    background: linear-gradient(#2a2a2e, #1d1d20); border-radius: 6px;
+    box-shadow: inset 0 0.5px 0 rgba(255,255,255,.16), 0 1px 0 rgba(0,0,0,.6), 0 0 0 0.5px rgba(255,255,255,.08);
+  }
+  .keys .rec { color: var(--working); font-size: 11px; padding: 0 6px; }
+  .keys .unset { color: var(--fg3); font-size: 11px; padding: 0 6px; }
+  .hint { color: var(--fg3); font-size: 10.5px; padding: 8px var(--X) 0; }
+  .hint.error { color: var(--failed); }
+
   #sound-list.hidden { display: none; }
-  #sound-list .srow { display: flex; align-items: center; gap: 6px; margin-top: 5px; font-size: 10.5px; color: var(--fg2); }
-  #sound-list .srow .nm { flex: 0 0 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #sound-list .srow input[type=range] { flex: 1; }
-  #sound-list .srow .val { flex: 0 0 30px; text-align: right; color: var(--fg3); }
-  .quit {
-    margin-top: 10px; background: rgba(252,165,165,.1); color: var(--failed); border: 0; border-radius: 8px;
-    font: 600 11px -apple-system, sans-serif; padding: 5px 12px; cursor: pointer;
+  #sound-list { padding: 4px var(--X) 8px; }
+  #sound-list .srow { display: flex; align-items: center; gap: 8px; height: 28px; font-size: 11px; color: var(--fg2); }
+  #sound-list .srow .nm { flex: 0 0 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #sound-list .srow input[type=checkbox] { accent-color: #34c759; }
+  #sound-list .srow .val { flex: 0 0 30px; }
+
+  /* sources */
+  .row.src { gap: 11px; }
+  .src-mark { width: 18px; height: 18px; }
+  .src-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; background: var(--fg3); }
+  .src-dot.live { background: var(--done); box-shadow: 0 0 6px color-mix(in srgb, var(--done) 60%, transparent); }
+  .src-dot.connecting { background: var(--needs); }
+  .src-dot.offline { background: var(--failed); }
+  .tag { font-size: 9px; font-weight: 650; letter-spacing: .4px; text-transform: uppercase; color: var(--fg3); padding: 1px 5px; border-radius: 4px; background: rgba(255,255,255,.07); margin-left: 4px; vertical-align: 1px; }
+  .minor-links { display: flex; gap: 14px; padding: 8px var(--X) 0; }
+  .link { border: 0; background: none; padding: 0; cursor: pointer; color: var(--fg2); font: 550 11px -apple-system, sans-serif; text-decoration: none; transition: color .15s var(--ease); }
+  .link:hover { color: var(--fg); }
+
+  /* themes: each card previews the theme's own ink and colours */
+  .themes { grid-template-columns: repeat(3, 1fr); row-gap: 7px; }
+  .th-pv {
+    height: 62px; border-radius: calc(var(--r-inner) - 5px); background: var(--t-ink); padding: 11px 10px;
+    display: flex; flex-direction: column; gap: 8px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08);
   }
-  .quit:hover { background: rgba(252,165,165,.2); }
+  .th-row { display: flex; align-items: center; gap: 6px; }
+  .th-row b { height: 4px; border-radius: 2px; background: var(--t-fg); opacity: .85; }
+  .th-row:nth-child(2) b { background: var(--t-fg2); }
+  .th-row .d { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+  .th-row .d.needs { background: var(--t-needs); }
+  .th-row .d.work { background: var(--working); }
+  .th-row .d.done { background: var(--t-done); }
+  .theme-card { border: 0; background: rgba(255,255,255,.045); border-radius: var(--r-inner); padding: 5px 5px 10px; color: var(--fg2); cursor: pointer; text-align: left; font-family: inherit; box-shadow: inset 0 0 0 1px rgba(255,255,255,.06); transition: background .25s var(--ease), box-shadow .3s var(--ease), transform .25s var(--ease); }
+  .theme-card:hover { background: rgba(255,255,255,.075); color: var(--fg); }
+  .theme-card:active { transform: scale(.975); }
+  .theme-card.on { color: var(--fg); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.82); }
+  .gallery { display: none; margin-top: 8px; }
+  .gallery.open { display: block; }
+  .gal-msg { padding: 12px var(--X); }
+  .chip:disabled { opacity: .5; cursor: default; }
+
+  /* docked in the notch: stay black whatever the theme, or the camera shows */
+  #island.in-notch { --ink: #000; }
+
+  .foot { display: flex; gap: 8px; padding: 14px 0 0; }
+  .foot button {
+    flex: 1; height: 36px; border: 0; border-radius: var(--r-inner); cursor: pointer;
+    font: 600 11.5px -apple-system, sans-serif; color: var(--fg);
+    background: rgba(255,255,255,.07); transition: background .15s var(--ease), transform .15s var(--ease);
+  }
+  .foot button:hover { background: rgba(255,255,255,.12); }
+  .foot button:active { transform: scale(.97); }
+  .foot button.danger { color: #ff8a80; background: rgba(255,69,58,.1); }
+  .foot button.danger:hover { background: rgba(255,69,58,.18); }
 </style>
 </head>
 <body>
@@ -502,15 +693,16 @@
     <div class="bar">
       <div class="wing l">
         <span class="closed-only" id="wing-l"></span>
-        <span class="open-only"><span class="brand">chud</span><span class="sub" id="count"></span></span>
+        <span class="open-only"><span id="brand-orb"></span><span class="brand">chud</span><span class="sub" id="count"></span></span>
       </div>
       <div class="camera"></div>
       <div class="wing r">
         <span class="closed-only" id="wing-r"></span>
-        <span class="open-only"><span class="icon-btn" id="refresh" title="Re-sync with T3 Code (⌘R)">⟳</span><span class="icon-btn" id="gear" title="Settings (⌘S)">⚙</span></span>
+        <span class="open-only"><span class="icon-btn" id="refresh" title="Re-sync with T3 Code (⌘R)"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg></span><span class="icon-btn" id="gear" title="Settings (⌘S)"><svg class="ic ic-a" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg><svg class="ic ic-b" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></span>
       </div>
     </div>
 
+    <div id="rest"></div>
     <div id="body">
     <div class="peek-body" id="peek">
       <span id="peek-icon"></span>
@@ -527,24 +719,111 @@
         <div id="list"><div class="empty">Waiting for T3 Code…</div></div>
       </div>
       <div id="settings" class="hidden">
-        <label><input type="checkbox" id="peek-on"> Pop out when a thread finishes or needs you</label>
-        <label><input type="checkbox" id="follow"> Follow the display my cursor is on</label>
-        <label><input type="checkbox" id="done-sound"> Play a sound with it</label>
-        <label><span class="lbl">Sound folder</span><input type="text" id="done-sound-dir" class="pathbox" readonly placeholder="click to choose folder" title="Click to choose the sound folder"></label>
-        <label><span class="lbl">Sound volume</span><input type="range" id="done-vol" min="0" max="1" step="0.05"><span class="val" id="done-vol-v"></span></label>
-        <button class="toggle" id="sound-adv" type="button"><span class="chev">▸</span> Per-sound settings</button>
-        <div id="sound-list" class="hidden"></div>
-        <label><span class="lbl">Open hotkey</span><input type="text" id="hotkey" readonly placeholder="click to record"></label>
-        <label><span class="lbl">Hide/show hotkey</span><input type="text" id="toggle-hotkey" readonly placeholder="click to record"></label>
+        <div class="sect">Sources <span class="sect-sub">the agent tools chud watches</span></div>
+        <div class="group" id="sources"></div>
+        <div class="minor-links"><button type="button" class="link" id="open-plugins">Plugins folder</button><a class="link" href="https://github.com/joeyzhang-dev/chud/blob/main/docs/plugins.md" target="_blank">Write a source plugin</a></div>
+
+        <div class="sect">When closed <span class="sect-sub">what the island shows at rest</span></div>
+        <div class="styles" id="density">
+          <button type="button" class="style-card" data-v="compact">
+            <div class="pv pv-compact"><div class="pv-island">
+              <div class="pv-bar"><span class="l"><span class="pv-logo spin" data-p="claude"></span><span class="pv-logo spin" data-p="codex"></span></span><span class="cam"></span><span class="r"><span class="pv-dot"></span></span></div>
+            </div></div>
+            <div class="st-name">Compact</div><div class="st-sub">Just the essentials</div>
+          </button>
+          <button type="button" class="style-card" data-v="cozy">
+            <div class="pv pv-cozy"><div class="pv-island">
+              <div class="pv-bar"><span class="l"><span class="pv-logo spin" data-p="claude"></span></span><span class="cam"></span><span class="r"><span class="pv-dot"></span></span></div>
+              <div class="pv-row"><span class="ic"></span><span class="ln" style="width:46px"></span><span class="gap"></span><span class="st needs"></span></div>
+            </div></div>
+            <div class="st-name">Cozy</div><div class="st-sub">Your top thread</div>
+          </button>
+          <button type="button" class="style-card" data-v="comfortable">
+            <div class="pv pv-comfortable"><div class="pv-island">
+              <div class="pv-bar"><span class="l"><span class="pv-logo spin" data-p="claude"></span><span class="pv-logo spin" data-p="codex"></span></span><span class="cam"></span><span class="r"><span class="pv-dot"></span></span></div>
+              <div class="pv-row"><span class="ic"></span><span class="ln" style="width:48px"></span><span class="gap"></span><span class="st needs"></span></div>
+              <div class="pv-row"><span class="ic b"></span><span class="ln" style="width:38px"></span><span class="gap"></span><span class="mini-ring"></span></div>
+              <div class="pv-row"><span class="ic"></span><span class="ln" style="width:44px"></span><span class="gap"></span><span class="mini-ring"></span></div>
+            </div></div>
+            <div class="st-name">Comfortable</div><div class="st-sub">Top three at a glance</div>
+          </button>
+        </div>
+
+        <div class="sect">When open <span class="sect-sub">how threads are laid out</span></div>
+        <div class="styles" id="rowstyle">
+          <button type="button" class="style-card" data-v="detailed">
+            <div class="pv"><div class="pv-panel">
+              <div class="pv-d"><div class="r"><span class="ic"></span><span class="ln dim" style="width:26px"></span><span class="gap"></span><span class="st needs"></span></div><span class="ln" style="width:58px"></span><div class="r"><span class="ln dim" style="width:20px"></span><span class="gap"></span><span class="lg-dot"></span></div></div>
+              <div class="pv-d"><div class="r"><span class="ic b"></span><span class="ln dim" style="width:22px"></span><span class="gap"></span><span class="st work"></span></div><span class="ln" style="width:48px"></span><div class="r"><span class="ln dim" style="width:16px"></span><span class="gap"></span><span class="lg-dot"></span></div></div>
+            </div></div>
+            <div class="st-name">Detailed</div><div class="st-sub">Repo, title and details</div>
+          </button>
+          <button type="button" class="style-card" data-v="list">
+            <div class="pv"><div class="pv-panel">
+              <div class="pv-l"><span class="ic"></span><span class="ln" style="width:44px"></span><span class="gap"></span><span class="st needs"></span><span class="lg-dot"></span></div>
+              <div class="pv-l"><span class="ic b"></span><span class="ln" style="width:36px"></span><span class="gap"></span><span class="st work"></span><span class="lg-dot"></span></div>
+              <div class="pv-l"><span class="ic"></span><span class="ln" style="width:48px"></span><span class="gap"></span><span class="st work"></span><span class="lg-dot"></span></div>
+              <div class="pv-l"><span class="ic"></span><span class="ln" style="width:30px"></span><span class="gap"></span><span class="st done"></span><span class="lg-dot"></span></div>
+              <div class="pv-l"><span class="ic b"></span><span class="ln" style="width:40px"></span><span class="gap"></span><span class="ln dim" style="width:8px"></span><span class="lg-dot"></span></div>
+            </div></div>
+            <div class="st-name">List</div><div class="st-sub">One line each, dense</div>
+          </button>
+          <button type="button" class="style-card" data-v="grid">
+            <div class="pv"><div class="pv-panel"><div class="pv-g">
+              <div class="tl"><div class="r" style="display:flex"><span class="ic lg"></span><span class="gap"></span><span class="lg-dot"></span></div><span class="ln" style="width:30px"></span><span class="st needs"></span></div>
+              <div class="tl"><div class="r" style="display:flex"><span class="ic lg b"></span><span class="gap"></span><span class="lg-dot"></span></div><span class="ln" style="width:26px"></span><span class="st work"></span></div>
+              <div class="tl"><div class="r" style="display:flex"><span class="ic lg"></span><span class="gap"></span><span class="lg-dot"></span></div><span class="ln" style="width:32px"></span><span class="st done"></span></div>
+              <div class="tl"><div class="r" style="display:flex"><span class="ic lg b"></span><span class="gap"></span><span class="lg-dot"></span></div><span class="ln" style="width:22px"></span><span class="st work"></span></div>
+            </div></div></div>
+            <div class="st-name">Grid</div><div class="st-sub">Two-up tiles</div>
+          </button>
+        </div>
+
+        <div class="sect">Thinking orb <span class="sect-sub">what “working” looks like</span></div>
+        <div class="orbpick" id="orbpick"></div>
+        <div class="orbtint" id="orbtint" role="radiogroup" aria-label="Orb colour"></div>
+        <div class="picker-wrap" id="picker-wrap"><div class="picker-clip"><div class="picker" id="picker"></div></div></div>
+
+        <div class="sect">Theme</div>
+        <div class="styles themes" id="themes"></div>
+        <div class="minor-links"><button type="button" class="link" id="get-themes">Browse community themes</button><button type="button" class="link" id="open-themes">Themes folder</button></div>
+        <div class="group gallery" id="gallery"></div>
+
+        <div class="sect">Behaviour</div>
+        <div class="group">
+          <div class="row"><div class="rl"><div class="rt">Pop out on updates</div><div class="rs">When a thread finishes or needs you</div></div><label class="switch"><input type="checkbox" id="peek-on"><span></span></label></div>
+          <div class="row"><div class="rl"><div class="rt">Follow my cursor</div><div class="rs">Move to whichever display I’m using</div></div><label class="switch"><input type="checkbox" id="follow"><span></span></label></div>
+        </div>
+
+        <div class="sect">Sound</div>
+        <div class="group">
+          <div class="row"><div class="rl"><div class="rt">Play a sound</div><div class="rs">With every pop-out</div></div><label class="switch"><input type="checkbox" id="done-sound"><span></span></label></div>
+          <div class="row"><svg class="vol-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4.7a.7.7 0 0 0-1.2-.5L6.4 7.6A1.4 1.4 0 0 1 5.4 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.4a1.4 1.4 0 0 1 1 .4l3.4 3.4a.7.7 0 0 0 1.2-.5z"/></svg><input type="range" class="slider" id="done-vol" min="0" max="1" step="0.05"><svg class="vol-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4.7a.7.7 0 0 0-1.2-.5L6.4 7.6A1.4 1.4 0 0 1 5.4 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.4a1.4 1.4 0 0 1 1 .4l3.4 3.4a.7.7 0 0 0 1.2-.5z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.4 18.4a9 9 0 0 0 0-12.8"/></svg><span class="val" id="done-vol-v"></span></div>
+          <div class="row"><div class="rl"><div class="rt">Sounds</div></div><button type="button" class="chip" id="done-sound-dir" title="Choose the sound folder"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg><span class="nm" id="done-sound-dir-name">Choose…</span></button></div>
+          <button type="button" class="row" id="sound-adv"><div class="rl"><div class="rt">Mix each sound</div></div><span class="chev">›</span></button>
+          <div id="sound-list" class="hidden"></div>
+        </div>
+
+        <div class="sect">Shortcuts</div>
+        <div class="group">
+          <div class="row"><div class="rl"><div class="rt">Open chud</div></div><div class="keys" id="hotkey" tabindex="0" title="Click, then press a shortcut"></div></div>
+          <div class="row"><div class="rl"><div class="rt">Hide / show</div></div><div class="keys" id="toggle-hotkey" tabindex="0" title="Click, then press a shortcut"></div></div>
+        </div>
         <div class="hint" id="hotkey-hint"></div>
-        <button class="toggle" id="renotch" type="button">⌃ Put it back in the notch</button>
-        <button class="quit" id="quit" type="button">Quit chud</button>
+
+        <div class="foot">
+          <button type="button" id="renotch">Back to the notch</button>
+          <button type="button" class="danger" id="quit">Quit chud</button>
+        </div>
       </div>
     </div>
     </div>
   </div>
 </div>
 <script src="logos.js"></script>
+<script src="vendor/thinking-orbs.js"></script>
+<script src="orbs.js"></script>
+<script src="colorpicker.js"></script>
 <script src="renderer.js"></script>
 </body>
 </html>

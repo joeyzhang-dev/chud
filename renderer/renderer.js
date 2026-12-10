@@ -82,7 +82,7 @@ function logoHtml(provider, cls = '') {
 
 // The project's icon the way T3's sidebar shows it (resolved in the main process).
 function iconHtml(s, lg = false) {
-  const i = (state.icons || {})[s.projectId];
+  const i = (state.icons || {})[s.iconKey || s.projectId];
   const c = lg ? ' lg' : '';
   if (!i || i.kind === 'lucide') {
     return `<span class="picon lucide${c}" style="color:${i?.color || '#9ca3af'}">${NO_PROJECT_SVG}</span>`;
@@ -281,9 +281,12 @@ function applyGeometry(g) {
     canvasH: g.canvasH,
   };
   island.dataset.edge = geom.edge;
+  // In the notch the island must stay pure black or the camera cutout shows.
+  island.classList.toggle('in-notch', !!geom.notch);
   const root = document.documentElement.style;
   root.setProperty('--cam-w', `${geom.notch ? geom.notch.width : 0}px`);
   root.setProperty('--bar-h', `${geom.barH}px`);
+  root.setProperty('--head-h', `${headH()}px`);
   layout(jump);
 }
 
@@ -573,6 +576,7 @@ let interactive = false;
 let hoverTimer = null;
 let leaveTimer = null;
 let recording = false; // a hotkey field is capturing keys
+let holdOpen = false; // the colour picker's eyedropper is out
 
 function insideIsland(x, y) {
   const r = island.getBoundingClientRect();
@@ -693,21 +697,50 @@ $('list').addEventListener('click', (e) => {
 $('refresh').addEventListener('click', async (e) => {
   const el = e.currentTarget;
   el.classList.add('spin');
-  try { await window.hud.refresh(); } finally { setTimeout(() => el.classList.remove('spin'), 600); }
+  try { await window.hud.refresh(); } finally { setTimeout(() => el.classList.remove('spin'), 720); }
 });
 
 function closeSettings() {
+  clearTimeout(swapTimer);
   $('settings').classList.add('hidden');
   $('listview').classList.remove('hidden');
+  for (const v of [$('settings'), $('listview')]) v.classList.remove('view-out', 'view-in');
   $('gear').classList.remove('active');
 }
-$('gear').addEventListener('click', () => {
-  const opening = $('settings').classList.contains('hidden');
-  $('settings').classList.toggle('hidden', !opening);
-  $('listview').classList.toggle('hidden', opening);
-  $('gear').classList.toggle('active', opening);
-  layout();
-});
+
+// List ↔ settings: the outgoing view blurs away, the island morphs to the new
+// height on a softer spring, and the incoming view cascades in piece by piece.
+let swapTimer = null;
+let morphTimer = null;
+function swapView(toSettings) {
+  const from = toSettings ? $('listview') : $('settings');
+  const to = toSettings ? $('settings') : $('listview');
+  $('gear').classList.toggle('active', toSettings);
+  clearTimeout(swapTimer);
+  to.classList.remove('view-out');
+  from.classList.remove('view-in');
+  from.classList.add('view-out');
+  swapTimer = setTimeout(() => {
+    from.classList.add('hidden');
+    from.classList.remove('view-out');
+    morphing = true;
+    clearTimeout(morphTimer);
+    morphTimer = setTimeout(() => { morphing = false; }, 900);
+    to.classList.remove('hidden', 'view-in');
+    if (toSettings) to.scrollTop = 0; // always open at the top
+    void to.offsetWidth; // restart the cascade
+    to.classList.add('view-in');
+    if (!toSettings) {
+      island.classList.add('entering');
+      clearTimeout(setMode.enterTimer);
+      setMode.enterTimer = setTimeout(() => island.classList.remove('entering'), 900);
+    }
+    layout();
+  }, 120);
+}
+$('gear').addEventListener('click', () => swapView($('settings').classList.contains('hidden')));
+// Settings sections cascade in order.
+[...$('settings').children].forEach((el, i) => el.style.setProperty('--i', Math.min(i, 16)));
 $('quit').addEventListener('click', () => window.hud.quit());
 $('renotch').addEventListener('click', () => { window.hud.setSettings({ dock: null }); collapse(); });
 
@@ -745,7 +778,7 @@ window.hud.onKb((a) => {
 });
 
 window.addEventListener('keydown', (e) => {
-  if (e.target.tagName === 'INPUT') return;
+  if (e.target.closest?.('input, .keys')) return; // typing in a field, or recording a shortcut
   if (e.key === 'ArrowDown' || e.key === 'j') { e.preventDefault(); moveSel(1); }
   else if (e.key === 'ArrowUp' || e.key === 'k') { e.preventDefault(); moveSel(-1); }
   else if (e.key === 'Enter' && sel >= 0) {
@@ -764,21 +797,144 @@ window.addEventListener('keydown', (e) => {
 
 function applySettingsUI(s) {
   lastSettings = s;
+  const nextDensity = STYLES[s.density] ? s.density : 'compact';
+  document.querySelectorAll('#density .style-card').forEach((b) => b.classList.toggle('on', b.dataset.v === nextDensity));
+  const nextOrb = Orbs.STATES.includes(s.orb) ? s.orb : 'solving';
+  document.querySelectorAll('#orbpick .orb-pick').forEach((b) => b.classList.toggle('on', b.dataset.v === nextOrb));
+  if (nextOrb !== orbState) { orbState = nextOrb; $('brand-orb').dataset.want = ''; }
+  // 'rgb' = RGB mode: the working colour cycles through the spectrum.
+  const nextTint = s.orbColor === 'rgb' ? 'rgb' : HEX.test(s.orbColor || '') ? s.orbColor.toLowerCase() : '#7dd3fc';
+  if (nextTint !== TINT.working) {
+    TINT.working = nextTint;
+    const root = document.documentElement;
+    root.classList.toggle('rgb-mode', nextTint === 'rgb');
+    if (nextTint === 'rgb') root.style.removeProperty('--working');
+    else root.style.setProperty('--working', nextTint);
+    document.querySelectorAll('#orbpick canvas.orb').forEach((c) => { c.dataset.tint = nextTint; });
+    $('brand-orb').dataset.want = '';
+  }
+  const preset = nextTint === 'rgb' || ORB_COLORS.some(([c]) => c === nextTint);
+  document.querySelectorAll('#orbtint .tint').forEach((b) => {
+    const on = b.classList.contains('custom') ? !preset : b.dataset.v === nextTint;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-checked', String(on));
+  });
+  $('orbtint').querySelector('.custom').style.setProperty('--c', preset ? 'transparent' : nextTint);
+  if (nextTint !== 'rgb') picker.set(nextTint);
+  if ((s.theme || 'midnight') !== themeId) { themeId = s.theme || 'midnight'; applyTheme(); }
+  const nextRows = ['detailed', 'list', 'grid'].includes(s.rowStyle) ? s.rowStyle : 'detailed';
+  document.querySelectorAll('#rowstyle .style-card').forEach((b) => b.classList.toggle('on', b.dataset.v === nextRows));
+  if (nextDensity !== density || nextRows !== rowStyle || $('brand-orb').dataset.want === '') {
+    density = nextDensity;
+    rowStyle = nextRows;
+    render();
+  }
   $('peek-on').checked = s.peek !== false;
   $('follow').checked = !!s.followDisplay;
   $('done-sound').checked = !!s.doneSound;
-  $('done-vol').value = s.doneSoundVolume ?? 1;
-  $('done-vol-v').textContent = Math.round((s.doneSoundVolume ?? 1) * 100) + '%';
-  $('done-sound-dir').value = s.doneSoundDir || '';
-  const sym = { Command: '⌘', Control: '⌃', Alt: '⌥', Shift: '⇧' };
-  const pretty = (acc) => (acc || '').split('+').map((p) => sym[p] || p).join(' ');
-  if (document.activeElement !== $('hotkey')) $('hotkey').value = pretty(s.hotkey);
-  if (document.activeElement !== $('toggle-hotkey')) $('toggle-hotkey').value = pretty(s.toggleHotkey);
+  setVolumeUI(s.doneSoundVolume ?? 1);
+  const dir = s.doneSoundDir || '';
+  $('done-sound-dir-name').textContent = dir ? dir.split('/').filter(Boolean).pop() : 'Choose…';
+  $('done-sound-dir').title = dir || 'Choose the sound folder';
+  if (document.activeElement !== $('hotkey')) $('hotkey').innerHTML = capsHtml(s.hotkey);
+  if (document.activeElement !== $('toggle-hotkey')) $('toggle-hotkey').innerHTML = capsHtml(s.toggleHotkey);
   const hint = $('hotkey-hint');
   hint.classList.toggle('error', !!s.hotkeyError);
-  hint.textContent = s.hotkeyError || 'Open hotkey works from any app · ↑↓ move · Enter opens in T3 · Esc closes';
+  hint.textContent = s.hotkeyError || 'Works from any app · ↑↓ to move · Enter opens in T3 · Esc closes';
 }
 
+const KEY_SYM = { Command: '⌘', Control: '⌃', Alt: '⌥', Shift: '⇧', Space: 'Space', Return: '↩', Tab: '⇥', Up: '↑', Down: '↓', Left: '←', Right: '→' };
+function capsHtml(acc) {
+  if (!acc) return '<span class="unset">Not set</span>';
+  return acc.split('+').map((p) => `<kbd>${esc(KEY_SYM[p] || p)}</kbd>`).join('');
+}
+function setVolumeUI(v) {
+  $('done-vol').value = v;
+  $('done-vol').style.setProperty('--p', `${Math.round(v * 100)}%`);
+  $('done-vol-v').textContent = `${Math.round(v * 100)}%`;
+}
+// The style previews wear the real agent marks.
+document.querySelectorAll('.pv-logo').forEach((el) => { el.innerHTML = LOGOS[el.dataset.p] || ''; });
+
+// Working-orb picker: every engine state, live, in the working tint.
+$('orbpick').innerHTML = Orbs.STATES.map((st) => `
+  <button type="button" class="orb-pick" data-v="${st}" title="${st[0].toUpperCase() + st.slice(1)}">
+    ${Orbs.html(st, 28, TINT.working)}<span>${st}</span>
+  </button>`).join('');
+$('orbpick').addEventListener('click', (e) => {
+  const b = e.target.closest('.orb-pick');
+  if (b) window.hud.setSettings({ orb: b.dataset.v });
+});
+// Orb colour: presets, RGB mode, and a custom colour from chud's own picker
+// (renderer/colorpicker.js), which unfolds inline under the swatches.
+$('orbtint').innerHTML = ORB_COLORS.map(([c, name]) =>
+  `<button type="button" class="tint" role="radio" data-v="${c}" style="--c:${c}" title="${name}" aria-label="${name}"></button>`).join('')
+  + '<button type="button" class="tint rgb" role="radio" data-v="rgb" title="RGB mode" aria-label="RGB mode"></button>'
+  + '<button type="button" class="tint custom" role="radio" title="Custom colour" aria-label="Custom colour"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg></button>';
+const picker = ColorPicker.mount($('picker'), {
+  onChange: (hex) => window.hud.setSettings({ orbColor: hex }),
+  preview: (hex) => Orbs.html(orbState, 22, hex),
+});
+function togglePicker(open) {
+  $('picker-wrap').classList.toggle('open', open);
+  $('orbtint').querySelector('.custom').setAttribute('aria-expanded', String(open));
+}
+$('orbtint').addEventListener('click', (e) => {
+  const b = e.target.closest('.tint');
+  if (!b) return;
+  if (b.classList.contains('custom')) {
+    const open = !$('picker-wrap').classList.contains('open');
+    togglePicker(open);
+    // Opens on the current colour; nothing changes until you pick.
+    if (open && TINT.working !== 'rgb') picker.set(TINT.working);
+    return;
+  }
+  togglePicker(false);
+  window.hud.setSettings({ orbColor: b.dataset.v });
+});
+// The eyedropper roams outside the island; don't fold it away meanwhile.
+$('picker').addEventListener('cp-hold', (e) => { holdOpen = e.detail; });
+$('sources').addEventListener('change', (e) => {
+  const id = e.target.dataset?.src;
+  if (!id) return;
+  window.hud.setSettings({ sources: { ...(lastSettings.sources || {}), [id]: e.target.checked } });
+});
+$('themes').addEventListener('click', (e) => {
+  const b = e.target.closest('.theme-card');
+  if (b) window.hud.setSettings({ theme: b.dataset.v });
+});
+$('open-themes').addEventListener('click', () => window.hud.openFolder('themes'));
+$('open-plugins').addEventListener('click', () => window.hud.openFolder('plugins'));
+$('get-themes').addEventListener('click', () => {
+  if ($('gallery').classList.contains('open')) { $('gallery').classList.remove('open'); return; }
+  openGallery();
+});
+$('gallery').addEventListener('click', async (e) => {
+  const b = e.target.closest('.gal-get');
+  if (!b || b.disabled) return;
+  b.disabled = true;
+  b.textContent = 'Getting…';
+  try {
+    const t = await window.hud.installTheme(b.dataset.url);
+    b.textContent = 'Installed';
+    await loadThemes();
+    window.hud.setSettings({ theme: t.id });
+  } catch (err) {
+    b.disabled = false;
+    b.textContent = 'Retry';
+    b.title = err.message || 'Install failed';
+  }
+});
+window.hud.onThemesChanged(loadThemes);
+loadThemes();
+$('rowstyle').addEventListener('click', (e) => {
+  const b = e.target.closest('.style-card');
+  if (b) window.hud.setSettings({ rowStyle: b.dataset.v });
+});
+$('density').addEventListener('click', (e) => {
+  const b = e.target.closest('.style-card');
+  if (b) window.hud.setSettings({ density: b.dataset.v });
+});
 $('peek-on').addEventListener('change', (e) => window.hud.setSettings({ peek: e.target.checked }));
 $('follow').addEventListener('change', (e) => window.hud.setSettings({ followDisplay: e.target.checked }));
 $('done-sound').addEventListener('change', (e) => window.hud.setSettings({ doneSound: e.target.checked }));
@@ -799,7 +955,7 @@ async function renderSoundList() {
 $('sound-adv').addEventListener('click', async () => {
   const el = $('sound-list');
   el.classList.toggle('hidden');
-  $('sound-adv').querySelector('.chev').textContent = el.classList.contains('hidden') ? '▸' : '▾';
+  $('sound-adv').classList.toggle('expanded', !el.classList.contains('hidden'));
   if (!el.classList.contains('hidden')) await renderSoundList();
 });
 let srowTimer = null;
@@ -826,14 +982,14 @@ $('sound-list').addEventListener('input', (e) => {
 let volPreviewTimer = null;
 $('done-vol').addEventListener('input', (e) => {
   const v = parseFloat(e.target.value);
-  $('done-vol-v').textContent = Math.round(v * 100) + '%';
+  setVolumeUI(v);
   window.hud.setSettings({ doneSoundVolume: v });
   clearTimeout(volPreviewTimer);
   volPreviewTimer = setTimeout(() => window.hud.previewSound(v), 200);
 });
-$('done-sound-dir').addEventListener('click', async (e) => {
+$('done-sound-dir').addEventListener('click', async () => {
   const dir = await window.hud.pickSoundDir();
-  if (dir) e.target.value = dir;
+  if (dir) $('done-sound-dir-name').textContent = dir.split('/').filter(Boolean).pop();
 });
 
 // Hotkey recorder: click the field, press the combo.
@@ -870,7 +1026,7 @@ function setupRecorder(inputId, settingsKey) {
   el.addEventListener('focus', () => {
     recording = true;
     window.hud.suspendHotkey();
-    el.value = 'Press shortcut…';
+    el.innerHTML = '<span class="rec">Press shortcut…</span>';
     $('hotkey-hint').textContent = 'Press keys · Esc cancels · ⌫ clears';
   });
   el.addEventListener('blur', () => {
@@ -893,7 +1049,7 @@ function setupRecorder(inputId, settingsKey) {
       el.blur();
     } else {
       const mods = prettyMods(e);
-      el.value = mods ? mods + '…' : 'Press shortcut…';
+      el.innerHTML = mods ? [...mods].map((m) => `<kbd>${m}</kbd>`).join('') + '<span class="rec">…</span>' : '<span class="rec">Press shortcut…</span>';
     }
   });
 }
