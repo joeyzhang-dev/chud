@@ -1,0 +1,8 @@
+{
+  "id": "hello",
+  "name": "Hello (example)",
+  "version": "1.0.0",
+  "description": "A tiny source that shows one pretend thread. Copy it to start your own.",
+  "author": "chud",
+  "main": "index.js"
+}
