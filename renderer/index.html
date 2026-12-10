@@ -130,21 +130,13 @@
     -webkit-mask: radial-gradient(circle, transparent 3.6px, #000 4.2px);
     animation: spin .85s linear infinite;
   }
-  .ring, .check, .pulse { display: inline-block; }
+  .ring, .pulse { display: inline-block; }
   .peek-sub > span:first-child { display: flex; }
-  .check {
-    width: 13px; height: 13px; border-radius: 50%; flex-shrink: 0; position: relative;
-    border: 1.5px solid currentColor;
-  }
-  .check::after {
-    content: ""; position: absolute; left: 3.3px; top: 1.6px; width: 3px; height: 5.6px;
-    border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(40deg);
-  }
+  /* check / alert are SVG (lucide circle-check, circle-alert; ISC) so they sit dead centre */
+  .check, .bang { width: 13px; height: 13px; flex-shrink: 0; display: block; }
+  .peek-sub .check, .peek-sub .bang, .pill .check, .pill .bang { width: 12.5px; height: 12.5px; }
   .pulse { width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex-shrink: 0;
            animation: pulse 1s ease-in-out infinite; }
-  .bang { width: 13px; height: 13px; border-radius: 50%; display: grid; place-items: center;
-          background: currentColor; flex-shrink: 0; }
-  .bang::after { content: "!"; color: #000; font-size: 9.5px; font-weight: 800; }
   @keyframes pulse { 50% { opacity: .3; transform: scale(.8); } }
   .working { color: var(--working); }
   .needs-input { color: var(--needs); }
