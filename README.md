@@ -1,24 +1,26 @@
 # chud
 
-Always-on-top macOS HUD for your AI coding sessions. One card per session —
-Claude Code and GitHub Copilot CLI — with live status, so you always know
-who's working, who's waiting on you, and where.
+An always-on-top macOS overlay for your [T3 Code](https://github.com/pingdotgg/t3code)
+threads. You get one card per thread, for every agent T3 runs (Claude, Codex and the
+rest), with live status. At a glance you can see which agent is working, which one
+needs you, and which one just finished.
 
 ## What a card shows
 
-- **cmux tab name** (exact — resolved from each agent process's environment),
-  falling back to the project folder
-- **Status**: `NEEDS INPUT` / `WORKING` / `DONE` / `IDLE` — hook-driven for
-  Claude; screen-verified for Copilot (the tab's own status bar is read, since
-  Copilot only writes to disk at turn boundaries)
-- **`LIVE` badge** when the agent process is still open
-- **localhost port chips** for dev servers the session owns — click to open
-- Last prompt, last reply, branch, and time since last prompt/finish
-- **Click a card** to open a live mirror of that terminal — full colour, cursor,
-  and mac line-editing chords (⌘⌫, ⌥⌫, ⌘←/→, ⌥←/→), typed straight back into the
-  real session (toggle in ⚙ settings; when off, a click jumps to the cmux tab)
+- **Thread title**, the T3 project it belongs to, and the agent (`CLAUDE`, `CODEX`, …)
+- **Status**:
+  - `NEEDS YOU`: a question or an approval is waiting, including one from a subagent.
+  - `WORKING`: shows how long the turn has run, plus any subagents or waits.
+  - `DONE`: finished and you haven't looked yet.
+  - `FAILED`: includes usage limits.
+  - `IDLE`
+- **Branch**
+- **localhost port chips** for dev servers running from the thread's checkout. Click
+  one to open it.
+- **Click a card** (or press ↑↓ then Enter) to open that thread in the T3 Code app.
 
-Active + recent sessions show by default; older ones collapse behind a toggle.
+Threads T3 has settled go behind a toggle. A sound plays when a thread finishes or
+starts needing you. You choose the folder and set the volume for each sound in ⚙.
 
 ## Run
 
@@ -27,29 +29,27 @@ npm install
 npm start
 ```
 
-The window starts at the top-right of your active display.
+You need T3 Code running on this Mac. The window starts at the top-right of the
+display your cursor is on.
 
-**Hotkeys** (configurable in ⚙): `⌃⇧Space` focus the HUD, `⌃⇧H` hide/show.
+**Hotkeys** (configurable in ⚙):
+- `⌃⇧Space`: focus the overlay
+- `⌃⇧H`: hide or show it
+- `⌘S`: settings, while focused
+- `⌘R`: re-sync, while focused
 
-## Wiring
+## How it talks to T3
 
-- **Claude Code** — hooks POST to `http://127.0.0.1:4471`. In
-  `~/.claude/settings.json`, add an `http` hook to `/event` on
-  `SessionStart` / `UserPromptSubmit` / `Stop`, plus a command hook that sends
-  `{session_id, path: $PATH, tty}` to `/env` (identifies the exact cmux tab).
-- **Copilot CLI** — polled from `~/.copilot/session-store.db`, no setup.
-- **cmux** (optional) — tab names, click-to-focus, and screen-verified status.
-  Set `automation.socketControlMode: "password"` + `socketPassword` in
-  `~/.config/cmux/cmux.json`. Without cmux everything else still works.
+chud subscribes to the local T3 server's live thread list
+(`orchestration.subscribeShell` over its WebSocket RPC). This is the same stream
+T3's desktop, web and phone apps use. Updates are pushed, so nothing polls the
+agents and you don't set up any hooks.
 
-## Debug endpoints
+On first launch chud runs
+`t3 auth session issue --scope orchestration:read --label chud --ttl 30d` and keeps
+the token in its userData folder with mode 0600. The token can only read, and it
+appears in T3 under **Settings → Sharing & access** as `chud`. If you revoke it,
+chud mints a new one the next time it connects.
 
-```
-GET /state     current sessions as JSON
-GET /refresh   full re-scan (also the ⟳ button)
-GET /audit     reads every cmux tab's real screen vs what the cards claim
-GET /agents    live agent processes (pid, tab, cwd)
-```
-
-`/audit` is the trust check: if the HUD ever looks wrong, it prints
-screens-vs-cards so you can see which one is lying.
+The server address comes from `~/.t3/userdata/server-runtime.json`, so a port
+change gets picked up automatically.

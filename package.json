@@ -1,7 +1,7 @@
 {
   "name": "chud",
   "version": "0.1.0",
-  "description": "chud \u2014 always-on-top live dashboard for Claude Code and Copilot sessions",
+  "description": "chud — always-on-top overlay for your T3 Code threads",
   "main": "main.js",
   "scripts": {
     "start": "electron ."
